@@ -1,0 +1,23 @@
+# Maxfiy fayllar: hech qachon GitHub'ga yuklanmaydi
+.env
+*.env
+service_account*.json
+*.db
+*.db-*
+*.sqlite*
+sessions/
+*.session
+
+# Talabalar ma'lumotlari va eksportlar
+data/
+exports/
+*.xlsx
+*.xls
+*.csv
+!**/templates/*.xlsx
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/

@@ -171,8 +171,8 @@ def build_pdf(rows, t, stamp):
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-    from debt_report import _register_fonts
-    reg, bold = _register_fonts()
+    from kontrakt.reports.fonts import register_fonts
+    reg, bold = register_fonts()
     green, grey = colors.HexColor("#1B4134"), colors.HexColor("#BFBFBF")
     st_t = ParagraphStyle("t", fontName=bold, fontSize=13, leading=16, textColor=green)
     st_s = ParagraphStyle("s", fontName=reg, fontSize=8, leading=10, textColor=colors.HexColor("#555555"))

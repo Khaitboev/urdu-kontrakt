@@ -121,7 +121,7 @@ async def ask_receive(message: Message, state: FSMContext, profile, db, bot: Bot
         except Exception as e:  # buxgalter botni bloklagan bo'lishi mumkin
             log.warning("Buxgalterga yuborilmadi %s: %s", tg, e)
     if not delivered:  # fakultet buxgalteri botda yo'q — savol javobsiz qolmasin: administratorga yuboriladi
-        for tg in db.admin_tg_ids():
+        for tg in db.admin_tg_ids(config.ADMIN_IDS):
             try:
                 await send_payload(bot, tg, "⚠️ <i>Fakultet buxgalteri botga ulanmagan — savol administratorga "
                                             "yuborildi.</i>\n\n" + text, file_id, file_type, kb)

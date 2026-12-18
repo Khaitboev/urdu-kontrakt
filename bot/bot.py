@@ -10,7 +10,7 @@ from aiogram.types import BotCommand
 
 import config
 from common import ProfileMiddleware
-from db import DB
+from kontrakt.db import DB
 from handlers import (admin, data_entry, debt_lists, fallback, questions, pay_dynamics, staff, staff_admin, start,
                       student, student_doc, summary_pdf, univ_reports)
 

@@ -9,79 +9,19 @@ Ro'yxatga faqat joriy yil shartnomasi > 0 bo'lgan va to'lov foizi chegaradan kam
 """
 import datetime as dt
 import io
-import os
-from collections import defaultdict
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-import config
-
-THRESHOLDS = (25, 50, 75, 100)
+from .. import settings
+from ..calc import THRESHOLDS, by_course, debtors, overview, pct_floor  # noqa: F401 — bot shu nomlarni ishlatadi
+from .fonts import register_fonts
 
 
 def year_rows(db, fid, year=None):
     """Fakultetning joriy yil shartnomasi bor talabalari, foiz va qarz hisobi bilan."""
-    year = year or config.ACADEMIC_YEAR
-    rows = db.all(
-        "SELECT s.jshshir, s.full_name, s.group_name, s.course, s.edu_form, s.status, "
-        "COALESCE(t.full_name,'') AS tutor_name, "
-        "COALESCE((SELECT SUM(amount) FROM contracts c WHERE c.jshshir=s.jshshir AND c.academic_year=?),0) AS cur, "
-        "COALESCE((SELECT SUM(amount) FROM contracts c WHERE c.jshshir=s.jshshir),0) AS total, "
-        "COALESCE((SELECT SUM(amount) FROM payments p WHERE p.jshshir=s.jshshir "
-        "          AND COALESCE(p.kind,'kontrakt')='kontrakt'),0) AS paid "
-        "FROM students s LEFT JOIN staff t ON t.jshshir=s.tutor_jshshir WHERE s.faculty_id=? "
-        "ORDER BY s.course, s.group_name, s.full_name", (year, fid))
-    out = []
-    for r in rows:
-        c = r["cur"]
-        if c <= 0:
-            continue
-        debt = r["total"] - r["paid"]                 # jami qarz (manfiy = ortiqcha to'lov)
-        left = min(max(debt, 0), c)                  # joriy yil uchun qolgan qarz
-        r["paid_cur"] = c - left
-        r["pct"] = r["paid_cur"] / c * 100
-        r["prior"] = max(debt - c, 0)                # o'tgan yillar qarzi
-        r["debt"] = max(debt, 0)
-        out.append(r)
-    return out
-
-
-def debtors(rows, threshold):
-    t = threshold / 100
-    res = []
-    for r in rows:
-        if r["pct"] < threshold - 1e-9:
-            d = dict(r)
-            d["need"] = round(r["debt"] - (1 - t) * r["cur"], 2)
-            res.append(d)
-    return res
-
-
-def by_course(items):
-    g = defaultdict(lambda: [0, 0.0, 0.0])
-    for r in items:
-        a = g[r["course"] or 0]
-        a[0] += 1
-        a[1] += r["need"]
-        a[2] += r["debt"]
-    return [(k, *g[k]) for k in sorted(g)]
-
-
-def overview(rows):
-    """Har bir chegara bo'yicha: qarzdorlar soni va to'lashi kerak summa."""
-    res = {}
-    for t in THRESHOLDS:
-        d = debtors(rows, t)
-        res[t] = (len(d), sum(x["need"] for x in d))
-    return res
-
-
-def pct_floor(p):
-    """Foizni pastga kesib ko'rsatish: 24,99% «25,0%» bo'lib ko'rinmasligi uchun."""
-    import math
-    return math.floor(p * 10 + 1e-9) / 10
+    return db.faculty_year_rows(fid, year or settings.ACADEMIC_YEAR)
 
 
 def fmt(x):
@@ -89,7 +29,7 @@ def fmt(x):
 
 
 def title_of(faculty, threshold, year=None):
-    return f"{faculty} — {year or config.ACADEMIC_YEAR} o'quv yili {threshold}% to'lovdan qarzdorlar ro'yxati"
+    return f"{faculty} — {year or settings.ACADEMIC_YEAR} o'quv yili {threshold}% to'lovdan qarzdorlar ro'yxati"
 
 
 NOTE = ("To'lov foizi: to'lovlar avval o'tgan yillar qarzini yopadi deb hisoblangan. "
@@ -112,7 +52,7 @@ def build_excel(faculty, threshold, items, generated):
     ws["A2"] = f"Holat: {generated}. " + NOTE.format(t=threshold)
     ws["A2"].font = Font(italic=True, size=9)
     headers = ["№", "F.I.Sh", "JSHSHIR", "Guruh", "Kurs", "Ta'lim shakli", "Talaba statusi", "Tyutor",
-               f"{config.ACADEMIC_YEAR} shartnoma", f"{config.ACADEMIC_YEAR} uchun to'langan", "To'lov foizi",
+               f"{settings.ACADEMIC_YEAR} shartnoma", f"{settings.ACADEMIC_YEAR} uchun to'langan", "To'lov foizi",
                "O'tgan yillar qarzi", f"{threshold}% gacha to'lashi kerak", "Jami qarzdorlik"]
     widths = [6, 38, 17, 18, 6, 16, 14, 26, 16, 16, 10, 16, 18, 16]
     ws.append([])
@@ -178,32 +118,6 @@ def build_excel(faculty, threshold, items, generated):
 
 
 # ============================ PDF ============================
-_FONTS = None
-
-
-def _register_fonts():
-    """O'zbekcha harflar (‘ ʻ) va kirill uchun TTF shrift: loyihadagi DejaVu, bo'lmasa Windows Arial."""
-    global _FONTS
-    if _FONTS:
-        return _FONTS
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
-    windir = os.environ.get("WINDIR", r"C:\Windows")
-    candidates = [
-        (os.path.join(here, "DejaVuSans.ttf"), os.path.join(here, "DejaVuSans-Bold.ttf")),
-        (os.path.join(windir, "Fonts", "arial.ttf"), os.path.join(windir, "Fonts", "arialbd.ttf")),
-        ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
-    ]
-    for reg, bold in candidates:
-        if os.path.exists(reg) and os.path.exists(bold):
-            pdfmetrics.registerFont(TTFont("KBFont", reg))
-            pdfmetrics.registerFont(TTFont("KBFont-Bold", bold))
-            _FONTS = ("KBFont", "KBFont-Bold")
-            return _FONTS
-    raise RuntimeError("PDF uchun shrift topilmadi (fonts/DejaVuSans.ttf)")
-
-
 def build_pdf(faculty, threshold, items, generated):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
@@ -211,7 +125,7 @@ def build_pdf(faculty, threshold, items, generated):
     from reportlab.lib.units import mm
     from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    reg, bold = _register_fonts()
+    reg, bold = register_fonts()
     st_title = ParagraphStyle("t", fontName=bold, fontSize=13, leading=16, spaceAfter=3)
     st_sub = ParagraphStyle("s", fontName=reg, fontSize=8, leading=10, textColor=colors.HexColor("#444444"))
     st_cell = ParagraphStyle("c", fontName=reg, fontSize=7, leading=8.4)
@@ -253,7 +167,7 @@ def build_pdf(faculty, threshold, items, generated):
     if not items:
         story.append(Paragraph(f"✔ {threshold}% to'lovdan qarzdor talabalar yo'q.", st_title))
     else:
-        heads = ["№", "F.I.Sh", "JSHSHIR", "Guruh", "Kurs", f"{config.ACADEMIC_YEAR} shartnoma",
+        heads = ["№", "F.I.Sh", "JSHSHIR", "Guruh", "Kurs", f"{settings.ACADEMIC_YEAR} shartnoma",
                  "Joriy yil uchun to'langan", "Foiz", "O'tgan yillar qarzi", f"{threshold}% gacha to'lashi kerak",
                  "Jami qarzdorlik"]
         data = [[Paragraph(h, st_head) for h in heads]]
@@ -286,12 +200,12 @@ def build_pdf(faculty, threshold, items, generated):
     return buf.getvalue()
 
 
-def build(db, fid, threshold, kind):
-    """kind: 'pdf' | 'xlsx' -> (fayl nomi, baytlar, qarzdorlar soni, kerakli summa)"""
+def build(db, fid, threshold, kind, stamp=None):
+    """kind: 'pdf' | 'xlsx' -> (fayl nomi, baytlar, qarzdorlar soni, kerakli summa).
+    stamp — ma'lumot holati vaqti (bo'lmasa hozirgi vaqt)."""
     f = db.faculty(fid)
     faculty = f["name"] if f else "Fakultet"
     items = debtors(year_rows(db, fid), threshold)
-    stamp = db.get_meta("last_sync") if config.SHEETS_MODE else None
     generated = stamp or dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     safe = "".join(ch for ch in faculty if ch.isalnum() or ch in " -_").strip() or "fakultet"
     base = f"{safe} - {threshold}% qarzdorlar - {dt.date.today().strftime('%d.%m.%Y')}"

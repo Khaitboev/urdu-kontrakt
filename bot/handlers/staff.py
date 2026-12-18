@@ -17,6 +17,7 @@ import config
 from common import (B, CANCEL_KB, FACULTY_ROLES, LEADERS, Role, can_view_student, freshness, period_label, debtors_text, esc, grouped_text, ikb, menu_for,
                     money, pct, send_long, status_icon, student_card, summary_text)
 from excel_io import export_rows
+from kontrakt.roles import can_view_faculty
 
 router = Router(name="staff")
 STAFF = ("tutor", "dean", "dekan", "accountant") + config.UNIVERSITY_ROLES
@@ -157,8 +158,7 @@ async def cb_list(call: CallbackQuery, profile, is_admin, db):
         title = f"👨‍🏫 {esc(t['full_name']) if t else val}"
     else:  # u: biriktirilmaganlar
         fid = int(val)
-        allowed = is_admin or (profile and (profile.role in config.UNIVERSITY_ROLES or
-                                            (profile.role in FACULTY_ROLES and profile.faculty_id == fid)))
+        allowed = can_view_faculty(profile, is_admin, fid)
         rows = db.scope_rows("faculty", fid, config.REPORT_YEAR) if allowed else []
         tutor_ids = {t["jshshir"] for t in db.tutors_of_faculty(fid)}
         rows = [r for r in rows if r["tutor_jshshir"] not in tutor_ids]

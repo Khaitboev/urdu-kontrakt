@@ -9,7 +9,8 @@ from aiogram import F, Router
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import config
-import debt_report as dr
+from kontrakt.reports import debtors as dr
+from kontrakt.roles import can_view_faculty
 from common import B, Role, esc, ikb, money
 
 router = Router(name="debt_lists")
@@ -17,9 +18,12 @@ log = logging.getLogger(__name__)
 
 
 def allowed(profile, is_admin, fid):
-    if is_admin or (profile is not None and profile.role in config.UNIVERSITY_ROLES):
-        return True
-    return profile is not None and profile.role in ("dean", "dekan", "accountant") and profile.faculty_id == fid
+    return can_view_faculty(profile, is_admin, fid)
+
+
+def stamp(db):
+    """Sheets rejimida hisobotga oxirgi yangilanish vaqti yoziladi."""
+    return db.get_meta("last_sync") if config.SHEETS_MODE else None
 
 
 async def show_menu(message: Message, db, fid):
@@ -63,7 +67,7 @@ async def download(call: CallbackQuery, profile, is_admin, db):
     await call.answer("Tayyorlanmoqda...")
     wait = await call.message.answer(f"⏳ {t}% qarzdorlar ro'yxati ({'PDF' if kind == 'pdf' else 'Excel'}) tayyorlanmoqda...")
     try:
-        name, data, n, need = await asyncio.to_thread(dr.build, db, fid, t, kind)
+        name, data, n, need = await asyncio.to_thread(dr.build, db, fid, t, kind, stamp(db))
     except Exception as e:
         log.exception("Ro'yxat yaratilmadi")
         await wait.edit_text(f"❌ Fayl tayyorlanmadi: {esc(str(e)[:200])}")

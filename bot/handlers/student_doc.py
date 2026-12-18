@@ -8,8 +8,9 @@ import logging
 from aiogram import F, Router
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
-import student_pdf
+import config
 from common import B, Role, can_view_student, esc
+from kontrakt.reports import student_statement as student_pdf
 
 router = Router(name="student_doc")
 log = logging.getLogger(__name__)
@@ -18,7 +19,8 @@ log = logging.getLogger(__name__)
 async def send_pdf(message: Message, db, j):
     wait = await message.answer("⏳ Ma'lumotnoma tayyorlanmoqda...")
     try:
-        name, data = await asyncio.to_thread(student_pdf.build, db, j)
+        name, data = await asyncio.to_thread(student_pdf.build, db, j,
+                                            db.get_meta("last_sync") if config.SHEETS_MODE else None)
     except Exception as e:
         log.exception("Ma'lumotnoma yaratilmadi")
         await wait.edit_text(f"❌ Ma'lumotnoma tayyorlanmadi: {esc(str(e)[:200])}")

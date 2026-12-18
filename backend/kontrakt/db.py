@@ -1,7 +1,9 @@
-"""SQLite ma'lumotlar bazasi qatlami."""
+"""SQLite ma'lumotlar bazasi qatlami (bot va sayt uchun umumiy)."""
 import sqlite3
-from dataclasses import dataclass
 from typing import Optional
+
+from . import calc
+from .roles import STAFF_ROLES, Profile  # noqa: F401 — Profile tashqariga ham eksport qilinadi
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS faculties(
@@ -79,21 +81,6 @@ CREATE INDEX IF NOT EXISTS ix_payments_j       ON payments(jshshir, academic_yea
 CREATE INDEX IF NOT EXISTS ix_payments_date    ON payments(pay_date);
 CREATE INDEX IF NOT EXISTS ix_questions_fac    ON questions(faculty_id, status);
 """
-
-
-# staff.role uchun ruxsat etilgan qiymatlar (yangi rol qo'shilsa — shu yerga va SCHEMA ga)
-STAFF_ROLES = ("admin", "prorector", "study_head", "auditor", "dekan", "dean", "tutor", "accountant")
-
-
-@dataclass
-class Profile:
-    tg_id: int
-    jshshir: str
-    phone: str
-    role: Optional[str]  # student / tutor / dean / accountant / None (bazadan o'chirilgan)
-    full_name: str
-    faculty_id: Optional[int]
-    faculty_name: str
 
 
 class DB:
@@ -273,6 +260,11 @@ class DB:
         return self.all("SELECT * FROM payments WHERE jshshir=? ORDER BY pay_date DESC, id DESC LIMIT ?",
                         (j, limit))
 
+    def contract_paid(self, j):
+        """Talabaning barcha kontrakt to'lovlari yig'indisi (kredit va boshqa to'lovlarsiz)."""
+        return self.conn.execute("SELECT COALESCE(SUM(amount),0) FROM payments WHERE jshshir=? "
+                                 "AND COALESCE(kind,'kontrakt')='kontrakt'", (j,)).fetchone()[0]
+
     def year_balances(self, j):
         return self.all(
             "SELECT y AS academic_year, SUM(c) AS contract, SUM(p) AS paid FROM ("
@@ -327,18 +319,21 @@ class DB:
             "LEFT JOIN faculties f ON f.id=s.faculty_id "
             f"WHERE {cond} ORDER BY s.course, s.group_name, s.full_name",
             [year or ""] + params)
-        for r in rows:
-            all_debt = r["total"] - r["paid_all"]            # manfiy = ortiqcha to'lov
-            r["total_debt"] = max(all_debt, 0)
-            if year:
-                c = r["cur"]
-                left = min(max(all_debt, 0), c)              # shu yil uchun qolgan qarz
-                r["contract"], r["paid"], r["debt"] = c, c - left, left
-                r["prior"] = max(all_debt - c, 0)
-            else:
-                r["contract"], r["paid"] = r["total"], r["paid_all"]
-                r["debt"], r["prior"] = r["total_debt"], 0
-        return rows
+        return [calc.apply_year(r, year) for r in rows]
+
+    def faculty_year_rows(self, fid, year):
+        """Fakultetning shu yil shartnomasi bor talabalari, to'lov foizi va qarz hisobi bilan
+        (25/50/75/100% ro'yxatlari uchun, calc.percent_row)."""
+        rows = self.all(
+            "SELECT s.jshshir, s.full_name, s.group_name, s.course, s.edu_form, s.status, "
+            "COALESCE(t.full_name,'') AS tutor_name, "
+            "COALESCE((SELECT SUM(amount) FROM contracts c WHERE c.jshshir=s.jshshir AND c.academic_year=?),0) AS cur, "
+            "COALESCE((SELECT SUM(amount) FROM contracts c WHERE c.jshshir=s.jshshir),0) AS total, "
+            "COALESCE((SELECT SUM(amount) FROM payments p WHERE p.jshshir=s.jshshir "
+            "          AND COALESCE(p.kind,'kontrakt')='kontrakt'),0) AS paid "
+            "FROM students s LEFT JOIN staff t ON t.jshshir=s.tutor_jshshir WHERE s.faculty_id=? "
+            "ORDER BY s.course, s.group_name, s.full_name", (year, fid))
+        return [calc.percent_row(r) for r in rows if r["cur"] > 0]
 
     def search_students(self, kind, value, query):
         cond, params = {
@@ -372,11 +367,10 @@ class DB:
         return self.all("SELECT * FROM questions WHERE status='answered' ORDER BY answered_at DESC, id DESC "
                         "LIMIT ? OFFSET ?", (limit, offset))
 
-    def admin_tg_ids(self):
-        """Administratorlar: .env dagi ADMIN_IDS + botda «Administrator» roli bilan ro'yxatdan o'tganlar."""
-        import config
+    def admin_tg_ids(self, extra_ids=()):
+        """Administratorlar: extra_ids (botning .env dagi ADMIN_IDS) + «Administrator» roli bilan ro'yxatdan o'tganlar."""
         rows = self.all("SELECT u.tg_id FROM users u JOIN staff s ON s.jshshir=u.jshshir WHERE s.role='admin'")
-        return sorted(set(config.ADMIN_IDS) | {r["tg_id"] for r in rows})
+        return sorted(set(extra_ids) | {r["tg_id"] for r in rows})
 
     def questions_of(self, tg_id, limit=10):
         return self.all("SELECT * FROM questions WHERE asker_tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit))

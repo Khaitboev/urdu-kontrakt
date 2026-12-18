@@ -1,7 +1,6 @@
 """Umumiy yordamchilar: formatlash, klaviaturalar, middleware va rol filtri."""
 import html
 import re
-from collections import defaultdict
 
 from aiogram import BaseMiddleware
 from aiogram.filters import Filter
@@ -9,6 +8,8 @@ from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, KeyboardB
                            Message, ReplyKeyboardMarkup)
 
 import config
+from kontrakt import calc
+from kontrakt.roles import ALL_FACULTIES, FACULTY_ROLES, LEADERS, can_view_student  # noqa: F401 — handlerlar shu yerdan oladi
 
 
 # ======================= Tugma matnlari =======================
@@ -86,12 +87,6 @@ CANCEL_KB = _kb([[B.CANCEL]])
 PHONE_KB = ReplyKeyboardMarkup(
     keyboard=[[KeyboardButton(text=B.SHARE_PHONE, request_contact=True)]],
     resize_keyboard=True, one_time_keyboard=True)
-
-
-# Rol guruhlari
-LEADERS = ("dekan", "dean")                      # dekan va dekan o'rinbosari — o'z fakulteti rahbariyati
-FACULTY_ROLES = LEADERS + ("accountant",)        # fakultet bo'yicha ko'radiganlar
-ALL_FACULTIES = config.UNIVERSITY_ROLES          # barcha fakultetlarni ko'radiganlar (prorektor va b.)
 
 
 def menu_for(profile, is_admin=False):
@@ -194,48 +189,31 @@ def freshness(db):
 def summary_text(rows, title, year):
     """Joriy o'quv yili hisoboti. Ko'rsatkichlar shu yil shartnomasi bor talabalar bo'yicha
     («Umumiy ma'lumot» varag'i bilan bir xil); o'tgan yillar qarzi alohida ko'rsatiladi."""
-    act = [r for r in rows if r["contract"] > 0]
-    n0 = len(rows) - len(act)
-    contract = sum(r["contract"] for r in act)
-    paid = sum(r["paid"] for r in act)
-    debt = sum(r["debt"] for r in act)
-    prior = sum(r.get("prior", 0) for r in rows)
-    total_debt = sum(r.get("total_debt", r["debt"]) for r in rows)
-    full = sum(1 for r in act if r["paid"] >= r["contract"])
-    partial = sum(1 for r in act if 0 < r["paid"] < r["contract"])
-    zero = sum(1 for r in act if r["paid"] <= 0)
+    m = calc.summarize(rows)
     y = esc(year or period_label())
     text = (
         f"📊 <b>{esc(title)}</b>\n🗓 O'quv yili: <b>{y}</b>\n\n"
-        f"👥 {y} shartnomasi bor talabalar: <b>{len(act)}</b>\n"
-        f"📄 {y} shartnoma summasi: <b>{money(contract)}</b>\n"
-        f"💳 {y} uchun to'langan: <b>{money(paid)}</b> ({pct(paid, contract)})\n"
-        f"🔴 {y} bo'yicha qarz: <b>{money(debt)}</b>\n\n"
-        f"✅ To'liq to'laganlar: {full}\n"
-        f"🟡 Qisman to'laganlar: {partial}\n"
-        f"🔴 Umuman to'lamaganlar: {zero}\n"
+        f"👥 {y} shartnomasi bor talabalar: <b>{m['students']}</b>\n"
+        f"📄 {y} shartnoma summasi: <b>{money(m['contract'])}</b>\n"
+        f"💳 {y} uchun to'langan: <b>{money(m['paid'])}</b> ({pct(m['paid'], m['contract'])})\n"
+        f"🔴 {y} bo'yicha qarz: <b>{money(m['debt'])}</b>\n\n"
+        f"✅ To'liq to'laganlar: {m['full']}\n"
+        f"🟡 Qisman to'laganlar: {m['partial']}\n"
+        f"🔴 Umuman to'lamaganlar: {m['zero']}\n"
     )
     if year:
-        text += (f"\n📚 O'tgan yillar qarzi: {money(prior)}\n"
-                 f"💰 Jami qarzdorlik (barcha yillar): {money(total_debt)}")
-        if n0:
-            text += f"\n⚪️ {y} shartnomasi yo'q talabalar: {n0}"
+        text += (f"\n📚 O'tgan yillar qarzi: {money(m['prior'])}\n"
+                 f"💰 Jami qarzdorlik (barcha yillar): {money(m['total_debt'])}")
+        if m["no_contract"]:
+            text += f"\n⚪️ {y} shartnomasi yo'q talabalar: {m['no_contract']}"
     return text
 
 
 def grouped_text(rows, key, label):
-    groups = defaultdict(list)
-    for r in rows:
-        groups[r[key] if r[key] not in (None, "") else "—"].append(r)
     lines = [f"\n<b>{label} kesimida:</b>"]
-    for k in sorted(groups, key=lambda x: str(x)):
-        g = [r for r in groups[k] if r["contract"] > 0]   # faqat joriy yil shartnomasi borlar
-        if not g:
-            continue
-        c = sum(r["contract"] for r in g)
-        p = sum(r["paid"] for r in g)
+    for k, g in calc.group_totals(rows, key).items():   # faqat joriy yil shartnomasi borlar
         name = f"{k}-kurs" if key == "course" and str(k).isdigit() else k
-        lines.append(f"• {esc(name)}: {len(g)} ta | to'langan {pct(p, c)} | qarz {money(sum(r['debt'] for r in g))}")
+        lines.append(f"• {esc(name)}: {g['n']} ta | to'langan {pct(g['paid'], g['contract'])} | qarz {money(g['debt'])}")
     return "\n".join(lines)
 
 
@@ -282,28 +260,22 @@ def balances_text_total(db, j, compact=False):
     """Google Sheets «Jami» varag'i mantig'i: Qarzdorlik = Jami shartnoma − Kontrakt to'lov (barcha yillar).
     compact=True — faqat yillar bo'yicha summalar va joriy o'quv yili bloki (talaba kartasi uchun;
     qolgan ma'lumot PDF ma'lumotnomada)."""
-    s = db.student(j)
-    cs = db.contracts_of(j)
-    paid = db.conn.execute("SELECT COALESCE(SUM(amount),0) FROM payments WHERE jshshir=? AND kind='kontrakt'",
-                           (j,)).fetchone()[0]
+    b = calc.student_balance(db, j, config.ACADEMIC_YEAR)
+    s, cs, paid, total, diff = b["student"], b["contracts"], b["paid"], b["total"], b["diff"]
     if not cs and not paid:
         return "Hozircha shartnoma va to'lov ma'lumotlari kiritilmagan."
-    total = sum(c["amount"] for c in cs)
     lines = ["📄 Shartnoma summalari (o'quv yillari bo'yicha):"]
     lines += [f"   {esc(c['academic_year'])}: {money(c['amount'])}" for c in cs]
-    diff = total - paid
     state = (f"🔴 Qarzdorlik: <b>{money(diff)}</b>" if diff > 0.5 else
              f"🟢 Ortiqcha to'lov: <b>{money(-diff)}</b>" if diff < -0.5 else "✅ Kontrakt to'liq to'langan")
-    y = config.ACADEMIC_YEAR
-    cur = sum(c["amount"] for c in cs if c["academic_year"] == y)
+    y, cur, left = b["year"], b["cur"], b["cur_left"]
     if cur > 0:  # joriy o'quv yili: to'lovlar avval o'tgan yillar qarzini yopadi
-        left = min(max(diff, 0), cur)
         lines += [f"\n🗓 <b>{esc(y)} o'quv yili</b>",
                   f"   Shartnoma: {money(cur)}",
-                  f"   To'langan: {money(cur - left)} ({pct(cur - left, cur)})",
+                  f"   To'langan: {money(b['cur_paid'])} ({pct(b['cur_paid'], cur)})",
                   (f"   🔴 Qolgan qarz: <b>{money(left)}</b>" if left > 0.5 else "   ✅ To'liq to'langan")]
-        if diff - cur > 0.5:
-            lines.append(f"   📚 O'tgan yillar qarzi: {money(diff - cur)}")
+        if b["prior"] > 0.5:
+            lines.append(f"   📚 O'tgan yillar qarzi: {money(b['prior'])}")
     if compact:
         return "\n".join(lines)
     lines += [f"\n<b>Jami shartnoma (barcha yillar):</b> {money(total)}",
@@ -378,20 +350,3 @@ def student_card(db, j, show_ids=False):
     return (f"{head}\n\n<b>Hisob holati</b>\n{balances_text(db, j)}\n\n"
             f"<b>Shartnomalar</b>\n{contracts_text(db, j)}\n\n"
             f"<b>Oxirgi to'lovlar</b>\n{payments_text(db, j, 15, show_ids)}")
-
-
-def can_view_student(profile, is_admin, s):
-    """Talaba ma'lumotini ko'rish huquqi."""
-    if is_admin:
-        return True
-    if not profile or not s:
-        return False
-    if profile.role == "tutor":
-        return s["tutor_jshshir"] == profile.jshshir
-    if profile.role in ALL_FACULTIES:
-        return True
-    if profile.role in FACULTY_ROLES:
-        return s["faculty_id"] == profile.faculty_id
-    if profile.role == "student":
-        return s["jshshir"] == profile.jshshir
-    return False

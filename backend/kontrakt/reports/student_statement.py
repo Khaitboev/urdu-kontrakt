@@ -9,10 +9,8 @@ import math
 import os
 import re
 
-import config
-from debt_report import _register_fonts
-
-HERE = os.path.dirname(os.path.abspath(__file__))
+from .. import calc, settings
+from .fonts import ASSETS, register_fonts
 
 
 def fmt(x):
@@ -47,36 +45,25 @@ def esc_xml(t):
     return (t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def figures(db, j):
+def figures(db, j, year=None):
     """Hisob ko'rsatkichlari (talaba bo'limidagi «Hisob holati» bilan bir xil)."""
-    s = db.student(j)
-    cs = db.contracts_of(j)
-    paid = db.conn.execute("SELECT COALESCE(SUM(amount),0) FROM payments WHERE jshshir=? "
-                           "AND COALESCE(kind,'kontrakt')='kontrakt'", (j,)).fetchone()[0]
-    total = sum(c["amount"] for c in cs)
-    diff = total - paid
-    y = config.ACADEMIC_YEAR
-    cur = sum(c["amount"] for c in cs if c["academic_year"] == y)
-    left = min(max(diff, 0), cur)
-    return {"student": s, "contracts": cs, "total": total, "paid": paid, "diff": diff,
-            "year": y, "cur": cur, "cur_paid": cur - left, "cur_left": left, "prior": max(diff - cur, 0),
-            "credit_c": (s or {}).get("credit_contract") or 0, "credit_p": (s or {}).get("credit_paid") or 0}
+    return calc.student_balance(db, j, year or settings.ACADEMIC_YEAR)
 
 
-def build(db, j):
+def build(db, j, stamp=None):
+    """-> (fayl nomi, PDF baytlar). stamp — ma'lumot holati vaqti (bo'lmasa hozirgi vaqt)."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.platypus import Image, LongTable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    reg, bold = _register_fonts()
+    reg, bold = register_fonts()
     f = figures(db, j)
     s = f["student"]
     if not s:
         raise LookupError("Talaba topilmadi")
     pays = list(reversed(db.payments_of(j, 5000)))          # eskidan yangiga
-    stamp = db.get_meta("last_sync") if config.SHEETS_MODE else None
     now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
 
     blue, grey, red, green = (colors.HexColor("#1B4134"), colors.HexColor("#BFBFBF"),
@@ -105,7 +92,7 @@ def build(db, j):
 
     story = []
     # --- sarlavha (logotip + nom) ---
-    logo = os.path.join(HERE, "logo", "emblem_green.png")
+    logo = os.path.join(ASSETS, "emblem_green.png")
     head_txt = [Paragraph("URGANCH DAVLAT UNIVERSITETI", p_uni),
                 Paragraph("To'lov-kontrakt bo'yicha ma'lumotnoma", p_title),
                 Paragraph(f"Sana: {now}" + (f" · Ma'lumot holati: {stamp}" if stamp else ""), p_sub)]

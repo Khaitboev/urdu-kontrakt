@@ -10,7 +10,7 @@ from aiogram import F, Router
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import config
-import payments_report as pr
+from kontrakt.reports import payments as pr
 from common import B, Role, freshness, ikb, send_long
 
 router = Router(name="pay_dynamics")

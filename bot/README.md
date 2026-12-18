@@ -175,7 +175,7 @@ Sinxronlashda bot har bir talaba uchun o'z hisobini `Jami!«Qarzdorlik (kontrakt
   - ro'yxatga faqat joriy yil shartnomasi > 0 va foizi chegaradan kam talabalar kiradi.
 - Ustunlar: F.I.Sh, JSHSHIR, guruh, kurs, joriy shartnoma, joriy yil uchun to'langan, foiz, o'tgan yillar qarzi, **«T% gacha to'lashi kerak»** (o'tgan yillar qarzi bilan birga), jami qarzdorlik. Excel'da qo'shimcha ravishda ta'lim shakli, talaba statusi, tyutor ustunlari va «Kurslar kesimida» varag'i bor.
 - Dekan o'rinbosari faqat o'z fakulteti ro'yxatini oladi. Administrator esa «📊 Hisobotlar» → fakultet → «📋 25/50/75/100% qarzdorlar» orqali istalgan fakultet ro'yxatini oladi.
-- PDF o'zbekcha harflar (‘ ʻ) to'g'ri chiqishi uchun `fonts/` papkasidagi DejaVu shriftidan foydalanadi.
+- PDF o'zbekcha harflar (‘ ʻ) to'g'ri chiqishi uchun `backend/kontrakt/assets/fonts/` papkasidagi DejaVu shriftidan foydalanadi.
 
 ### Sheets rejimida botda nima qoladi
 
@@ -212,15 +212,17 @@ Birinchi sinxronlashdan so'ng:
 
 ## Fayllar
 
+Hisob-kitob, rollar, baza va hisobotlar repozitoriydagi `backend/kontrakt/` paketida (bot va sayt uchun umumiy).
+Bot uni `config.py` orqali avtomatik topadi, shuning uchun bot faqat butun repozitoriy ichida ishlaydi
+(`bot/` papkasini alohida ko'chirmang).
+
 ```
 bot.py            ishga tushirish, routerlar
-config.py         .env sozlamalari
-db.py             SQLite sxemasi va so'rovlar
-common.py         klaviaturalar, rol filtri, formatlash, huquq tekshiruvi
+config.py         .env sozlamalari (umumiy sozlamalar backend/kontrakt/settings.py dan)
+common.py         klaviaturalar, rol filtri, Telegram matnlari
 excel_io.py       Excel import, shablon, hisobot eksporti
-debt_report.py    25/50/75/100% qarzdorlar ro'yxati (PDF, Excel)
-fonts/            PDF uchun shrift (DejaVu)
 sheets_sync.py    Google Sheets'dan o'qish va sinxronlash
+jamlanma.py       «Fakultetlar jamlanmasi» dan universitet hisobotlari
 handlers/
   debt_lists.py   foiz bo'yicha qarzdorlar menyusi
   summary_pdf.py  «Umumiy ma'lumot» varag'ini PDF qilib yuborish
@@ -231,4 +233,10 @@ handlers/
   data_entry.py   Excel yuklash, to'lov kiritish/o'chirish
   admin.py        administrator
   fallback.py     tanilmagan xabarlar
+
+../backend/kontrakt/
+  db.py           SQLite sxemasi va so'rovlar
+  calc.py         hisob-kitob qoidalari (qarz, joriy yil, 25/50/75/100%)
+  roles.py        rollar va ko'rish huquqlari
+  reports/        qarzdorlar ro'yxati, kunlik to'lovlar, talaba ma'lumotnomasi (PDF, Excel)
 ```

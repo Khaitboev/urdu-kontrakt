@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kirish — UniContract</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/extra.css">
+<style>body{background:#f3f6f8}</style>
+</head>
+<body>
+<div class="loginwrap">
+  <form class="loginbox" id="form">
+    <div class="brand"><div class="logo" style="color:white">U</div><div><b>UniContract</b><small id="uni">Kontrakt nazorati</small></div></div>
+    <h2 id="heading">Tizimga kirish</h2>
+    <p class="sub" id="hint"></p>
+    <label id="fullRow" hidden>F.I.Sh.<input id="full" autocomplete="name"></label>
+    <label>Login<input id="username" autocomplete="username" required></label>
+    <label>Parol<input id="password" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="err"></div>
+    <button class="btn primary" type="submit" id="submit">Kirish</button>
+  </form>
+</div>
+<script>
+const $=id=>document.getElementById(id);let setup=false;
+const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'UniContract'},body:JSON.stringify(body)});
+fetch('/api/setup').then(r=>r.json()).then(d=>{$('uni').textContent=d.university;if(d.needed){setup=true;$('heading').textContent='Birinchi ishga tushirish';$('hint').textContent='Tizimda hali foydalanuvchi yo‘q. Administrator hisobini yarating.';$('fullRow').hidden=false;$('full').required=true;$('password').autocomplete='new-password';$('submit').textContent='Administratorni yaratish'}});
+$('form').onsubmit=async e=>{e.preventDefault();$('err').textContent='';
+ const r=setup?await post('/api/setup',{fullName:$('full').value,username:$('username').value,password:$('password').value}):await post('/api/login',{username:$('username').value,password:$('password').value});
+ if(r.ok)location.href='/';else $('err').textContent=(await r.json()).detail||'Xatolik';};
+</script>
+</body>
+</html>

@@ -137,8 +137,8 @@ def _stamp(con, table, rid, by, created):
 
 
 def paid_sums(con, student_id, year):
-    rows = con.execute("SELECT period, SUM(amount) s FROM payments WHERE student_id=? AND year=? GROUP BY period",
-                       (student_id, year)).fetchall()
+    rows = con.execute("SELECT period, SUM(amount) s FROM payments WHERE student_id=? AND year=? AND status<>? "
+                       "GROUP BY period", (student_id, year, config.PAYMENT_EXCLUDED)).fetchall()
     d = {r["period"]: r["s"] or 0 for r in rows}
     return d.get("Joriy yil", 0), d.get("Avvalgi yil", 0)
 
@@ -276,7 +276,8 @@ def save_payment(con, scope, data, pid=None, by=""):
     if old and str(data.get("student", sid)) != str(sid):
         raise Invalid("Mavjud yozuv talabasini o‘zgartirmang.")
     d = {
-        "amount": as_int(data.get("amount"), "Summa", minimum=1),
+        # manfiy summa — qaytarish yoki tuzatish
+        "amount": as_int(data.get("amount"), "Summa", minimum=-10**15),
         "date": as_date(data.get("date"), "Sana"),
         "source": as_text(data.get("source"), "To‘lov tizimi", choices=config.PAYMENT_SOURCES),
         "period": as_text(data.get("period"), "Hisob davri", choices=config.PAYMENT_PERIODS),
@@ -290,6 +291,8 @@ def save_payment(con, scope, data, pid=None, by=""):
         "status": as_text(data.get("status"), "Holat", choices=config.PAYMENT_STATES),
         "note": as_text(data.get("note"), "Izoh", required=False),
     }
+    if d["amount"] == 0:
+        raise Invalid("Summa: nol bo‘lmasin.")
     if con.execute("SELECT 1 FROM payments WHERE source=? AND txn=? AND id IS NOT ?",
                    (d["source"], d["txn"], pid)).fetchone():
         raise Invalid("Bu tizimda tranzaksiya ID takrorlangan.")

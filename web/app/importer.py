@@ -354,8 +354,8 @@ def _billing(con, scope, row, mapping, label, res):
 def _payments(con, scope, row, mapping, label, res):
     st = _student_for(con, scope, row, mapping)
     amount = _money(_val(row, mapping, "amount"))
-    if amount <= 0:
-        raise ValueError("summa bo‘sh yoki manfiy")
+    if amount == 0:
+        raise ValueError("summa bo‘sh")
     d = {"amount": amount, "date": _date(_val(row, mapping, "date"))}
     if not d["date"]:
         raise ValueError("sana bo‘sh")

@@ -198,11 +198,14 @@ def _serial(n):
     raise ValueError(f"sana noto‘g‘ri: {n}")
 
 
-def _date(v):
+def _date(v, swapped=False):
+    """swapped=True: ustundagi sana kataklari kun va oyi almashib saqlangan (_swapped_date_fields)."""
     if v in (None, ""):
         return ""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return _serial(v)
+    if isinstance(v, (datetime, date)) and swapped and v.day <= 12:
+        return date(v.year, v.day, v.month).isoformat()
     if isinstance(v, datetime):
         return v.strftime("%Y-%m-%d")
     if isinstance(v, date):
@@ -226,6 +229,36 @@ def _date(v):
     if m:
         return m.group(0)
     raise ValueError(f"sana noto‘g‘ri: {v}")
+
+
+DATE_FIELDS = ("date", "treasury_date")
+_US_TEXT = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/(\d{4})")
+
+
+def _swapped_date_fields(ws, hdr, mapping):
+    """Billing sanasi «oy/kun/yil». Sheets yoki Excel kun.oy tilida o'qisa, kuni 12 dan katta
+    sanalar («12/17/2026») matn bo'lib qoladi, qolganlari («12/05/2026») esa kun va oyi
+    almashgan sanaga aylanadi (2026-05-12). Bir ustunda ikkalasi birga bo'lsa — shu holat:
+    o'sha ustundagi sana kataklarining kun va oyi qaytariladi. Faqat matn yoki faqat sana
+    bo'lgan ustun (Billing'ning o'z eksporti, oddiy Excel) o'zgarmaydi."""
+    cols = {f: mapping[f] for f in DATE_FIELDS if f in mapping}
+    if not cols:
+        return set()
+    us_text, dated = set(), set()
+    for row in ws.iter_rows(min_row=hdr + 1, values_only=True):
+        for f, i in cols.items():
+            v = row[i] if i < len(row) else None
+            if isinstance(v, (datetime, date)):
+                dated.add(f)
+            elif isinstance(v, str):
+                m = _US_TEXT.match(v)
+                if m and int(m.group(2)) > 12 and int(m.group(1)) <= 12:
+                    us_text.add(f)
+    return us_text & dated
+
+
+def _d(row, mapping, res, key):
+    return _date(_val(row, mapping, key), key in res.get("_swap", ()))
 
 
 def _pinfl(v):
@@ -275,6 +308,7 @@ def run(con, scope, kind, content: bytes, by: str, filename: str = ""):
     hdr, mapping = _find_header(ws, kind)
     label = f"Import: {KINDS[kind]} · {by}"
     res = {"kind": KINDS[kind], "created": 0, "updated": 0, "unchanged": 0, "skipped": [], "credentials": []}
+    res["_swap"] = _swapped_date_fields(ws, hdr, mapping)
     res["_iid"] = con.execute("INSERT INTO imports(kind, filename, by, at) VALUES (?,?,?,?)",
                               (kind, filename[:200], by, now_label())).lastrowid
     handler = {"students": _students, "contracts": _contracts, "billing": _billing,
@@ -288,6 +322,8 @@ def run(con, scope, kind, content: bytes, by: str, filename: str = ""):
             res["skipped"].append(f"{n}-qator: {e}")
     if kind in ("students", "payments"):
         res["matched"] = match_pending(con, label, res)
+    if res.pop("_swap"):
+        res["datesFixed"] = True
     iid = res.pop("_iid")
     res["importId"] = iid
     con.execute("UPDATE imports SET summary=? WHERE id=?", (json.dumps(
@@ -373,7 +409,7 @@ def _contracts(con, scope, row, mapping, label, res):
             v = _ident(_val(row, mapping, k))
             d[k] = (_choice(v, config.CHOICES[k], "") or v) if k in config.CHOICES else v
     if "date" in mapping:
-        d["date"] = _date(_val(row, mapping, "date"))
+        d["date"] = _d(row, mapping, res, "date")
     if "due" in mapping:
         v = _val(row, mapping, "due")
         d["due"] = "" if v in (None, "") else str(_money(v))
@@ -437,7 +473,7 @@ def _payments(con, scope, row, mapping, label, res):
         raise ValueError("summa bo‘sh")
     if norm(_val(row, mapping, "action")).startswith("qaytarilgan"):
         amount = -abs(amount)  # Billing «Тўлов харакати» = «Қайтарилган»: talabaga qaytarilgan pul
-    d = {"amount": amount, "date": _date(_val(row, mapping, "date"))}
+    d = {"amount": amount, "date": _d(row, mapping, res, "date")}
     if not d["date"]:
         raise ValueError("sana bo‘sh")
     d["source"] = _choice(_val(row, mapping, "source"), config.PAYMENT_SOURCES, "Bank") or "Boshqa"
@@ -455,7 +491,7 @@ def _payments(con, scope, row, mapping, label, res):
             d[k] = "" if v in (None, "") else str(_money(v))
     if "treasury_date" in mapping:
         try:
-            d["treasury_date"] = _date(_val(row, mapping, "treasury_date"))
+            d["treasury_date"] = _d(row, mapping, res, "treasury_date")
         except ValueError:
             d["treasury_date"] = ""  # Billing'da «-» — g'aznaga hali o'tmagan
     d["kind"] = _payment_kind(_val(row, mapping, "kind"), d["period"])

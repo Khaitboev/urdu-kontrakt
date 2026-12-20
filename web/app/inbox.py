@@ -104,6 +104,8 @@ def _summary(res: dict) -> str:
                  ("undetermined", "Summa aniqlanmagan")):
         if res.get(k):
             lines.append(f"{t}: {res[k]}")
+    if res.get("datesFixed"):
+        lines.append("Kun va oyi almashgan sanalar tuzatildi (Sheets/Excel eksporti)")
     if res.get("credentials"):
         lines.append("Yangi tyutor loginlari saytdagi import tarixida emas, shu yerda:")
         lines += [f"  {c.get('full_name', '')}: {c.get('username', '')} / {c.get('password', '')}" for c in res["credentials"]]

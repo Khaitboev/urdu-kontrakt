@@ -2,6 +2,7 @@
 
 Ishga tushirish:  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000   (web/ papkasidan)
 """
+import asyncio
 import json
 import secrets
 from contextlib import asynccontextmanager
@@ -13,7 +14,7 @@ from urllib.parse import quote
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response as RawResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, config, db, importer, records, reports
+from . import auth, config, db, importer, inbox, records, reports
 from .roles import ROLES, Scope, split
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -24,7 +25,10 @@ COOKIE = "uc_session"
 @asynccontextmanager
 async def lifespan(_app):
     db.init()
+    task = asyncio.create_task(inbox.watch()) if inbox.enabled() else None
     yield
+    if task:
+        task.cancel()
 
 
 app = FastAPI(title="UniContract", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -332,6 +336,13 @@ def imports_list(u=Depends(current_user), con=Depends(get_con)):
     return [{"id": str(r["id"]), "kind": importer.KINDS.get(r["kind"], r["kind"]), "filename": r["filename"],
              "by": r["by"], "at": r["at"], "summary": json.loads(r["summary"]), "undoneBy": r["undone_by"],
              "undoneAt": r["undone_at"], "canUndo": r["id"] == last} for r in rows]
+
+
+@app.get("/api/inbox")
+def inbox_status(u=Depends(current_user)):
+    if not Scope(u).can_import:
+        return {}
+    return inbox.status()
 
 
 @app.post("/api/imports/{iid}/undo")

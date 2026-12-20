@@ -46,6 +46,7 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
 | `python manage.py reset-password` | parolni almashtiradi |
 | `python manage.py backup` | bazani `data/backup/` ga nusxalaydi |
 | `python manage.py demo` | bo‘sh bazaga sinov ma’lumotlari |
+| `python manage.py inbox [--hozir]` | `data/kiruvchi/` dagi fayllarni bir marta import qiladi (`--hozir`: 10 soniya kutmasdan) |
 | `python -m pytest tests` | testlar |
 
 ## Ma’lumotlar
@@ -54,6 +55,19 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
 - Sozlamalar: `web/.env` (namuna: `.env.example`) — o‘quv yili, universitet nomi, sessiya muddati.
 - Hisob-kitob qoidalari v0.9 maketidagi bilan bir xil: jami shartnoma = avvalgi 4 yil + joriy yil; jami to‘lov = avvalgi yillarda to‘langan + joriy va avvalgi yil to‘lovlari; Billing qoldig‘i = DT − KT + shartnoma + qaytarilgan − to‘langan (KT).
 
+## Avtomatik import papkasi
+
+Sayt ishlab turganda `web/data/kiruvchi/` papkasi har daqiqada tekshiriladi. HEMIS eksporti, shartnomalar, Billing DT-KT, to‘lovlar yoki tyutorlar Excel faylini shu papkaga tashlash kifoya.
+
+- Fayl turi nomidan aniqlanadi: «hemis»/«talaba», «shartnoma»/«kontrakt», «billing»/«dt-kt», «tolov»/«tushum», «tyutor». Nomida bo‘lmasa, sarlavhasidan aniqlanadi.
+- Import oddiy import bilan bir xil ishlaydi. «Oxirgi importlar»da «Avtomatik import (papka)» nomi bilan ko‘rinadi va kerak bo‘lsa qaytariladi.
+- Bajarilgan fayl `kiruvchi/bajarildi/` ga sana-vaqt bilan ko‘chiriladi, yonida natija `.txt` yoziladi; yangi tyutor loginlari ham shu `.txt` da bo‘ladi.
+- O‘qilmagan fayl `kiruvchi/xato/` ga sababi bilan ko‘chiriladi. Oxirgi xatolar Import sahifasida ko‘rinadi.
+- Nusxalanayotgan (10 soniyadan yangi) yoki Excel’da ochiq fayl keyingi tekshiruvgacha kutadi.
+- Sozlamalar (`web/.env`): `UNICONTRACT_INBOX=0` o‘chiradi, `UNICONTRACT_INBOX_DIR` boshqa papka, `UNICONTRACT_INBOX_SECONDS` tekshiruv oralig‘i (standart 60).
+
+Masalan, HEMIS’dan har kuni eksport qilingan faylni shu papkaga saqlab qo‘yish talabalar ro‘yxatini yangilab turadi.
+
 ## Tuzilma
 
 ```
@@ -61,6 +75,7 @@ web/
   app/main.py       API va sahifalar (FastAPI)
   app/records.py    talaba / shartnoma / to‘lov: tekshiruv, saqlash, tarix
   app/importer.py   Excel import
+  app/inbox.py      avtomatik import papkasi
   app/roles.py      rollar va ruxsat doirasi
   app/static/       sayt (v0.9 dizayni)
   manage.py         boshqaruv buyruqlari

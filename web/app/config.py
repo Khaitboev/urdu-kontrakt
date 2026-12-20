@@ -22,6 +22,11 @@ _load_env()
 YEAR_START = int(os.environ.get("UNICONTRACT_YEAR_START", "2026"))
 UNIVERSITY = os.environ.get("UNICONTRACT_UNIVERSITY", "Abu Rayhon Beruniy nomidagi Urganch davlat universiteti")
 SESSION_HOURS = float(os.environ.get("UNICONTRACT_SESSION_HOURS", "12"))
+# Ketma-ket shuncha noto'g'ri paroldan keyin login LOCK_MINUTES daqiqaga bloklanadi
+LOGIN_MAX_FAILS = int(os.environ.get("UNICONTRACT_LOGIN_MAX_FAILS", "5"))
+LOCK_MINUTES = float(os.environ.get("UNICONTRACT_LOCK_MINUTES", "15"))
+# Bitta kompyuter (IP) dan har xil loginlarga urinish chegarasi
+IP_MAX_FAILS = int(os.environ.get("UNICONTRACT_IP_MAX_FAILS", "20"))
 
 
 def year_label(start: int) -> str:

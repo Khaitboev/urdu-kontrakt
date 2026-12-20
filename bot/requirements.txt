@@ -4,3 +4,4 @@ python-dotenv>=1.0
 google-api-python-client>=2.100
 google-auth>=2.20
 reportlab>=4.0
+tzdata>=2024.1  # web/app (hisob yadrosi) Asia/Tashkent vaqt zonasi uchun, Windows'da kerak

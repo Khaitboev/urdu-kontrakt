@@ -6,6 +6,7 @@
   python manage.py reset-password      foydalanuvchi parolini almashtirish
   python manage.py demo                bo'sh bazaga sun'iy sinov ma'lumotlarini yuklash
   python manage.py backup              bazaning nusxasini data/backup/ ga saqlash
+  python manage.py yangi-yil [--tasdiqlash]  yangi o'quv yiliga o'tish (avval faqat ko'rsatadi)
   python manage.py inbox [--hozir]     data/kiruvchi/ papkasidagi fayllarni bir marta import qilish
 """
 import getpass
@@ -64,6 +65,8 @@ def reset_password(_args):
                     (auth.hash_password(pw), username)).rowcount
     con.execute("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username=?)", (username,))
     con.commit()
+    if n:
+        auth.log_event(con, username, auth.UNLOCK, note="manage.py reset-password")
     print("Parol almashtirildi." if n else "Bunday login topilmadi.")
 
 
@@ -157,7 +160,36 @@ def inbox_once(_args):
         print("Import qilinadigan fayl yo‘q.")
 
 
-COMMANDS = {"inbox": inbox_once, "run": run, "create-user": create_user, "reset-password": reset_password, "demo": demo, "backup": backup}
+def new_year(args):
+    """Yangi o'quv yiliga o'tish. --tasdiqlash bo'lmasa faqat nima bo'lishini ko'rsatadi."""
+    from app import rollover
+    db.init()
+    con = db.connect()
+    p = rollover.plan(con)
+    fmt = lambda n: f"{n:,}".replace(",", " ")
+    print(f"\n{p['from']} → {p['to']}")
+    print(f"  O‘tadigan shartnomalar: {p['contracts']}")
+    print(f"  Qarzdorlar: {p['debtors']} ta, jami {fmt(p['debt'])} so‘m — «Avvalgi yil boshlang‘ich qarzi» bo‘lib o‘tadi")
+    print(f"  Ortiqcha to‘laganlar: {p['overpaid']} ta, jami {fmt(p['over'])} so‘m — manfiy qarz bo‘lib o‘tadi")
+    print(f"  Yangi yil summasi 0 bo‘ladi («Summa aniqlanmagan»): shartnomalar importi bilan to‘ldiring.")
+    if p["existing"]:
+        sys.exit(f"\n{p['to']} shartnomalari allaqachon bor ({p['existing']} ta). O‘tish bajarilgan.")
+    if "--tasdiqlash" not in args:
+        print("\nHech narsa o‘zgarmadi. Bajarish uchun: python manage.py yangi-yil --tasdiqlash")
+        return
+    backup([])
+    rollover.apply(con, "Yangi o‘quv yiliga o‘tish (manage.py)")
+    root = Path(__file__).resolve().parent
+    rollover.set_env(root / ".env", "UNICONTRACT_YEAR_START", str(config.YEAR_START + 1))
+    bot_env = root.parent / "bot" / ".env"
+    if bot_env.exists():
+        rollover.set_env(bot_env, "ACADEMIC_YEAR", f"{config.YEAR_START + 1}-{config.YEAR_START + 2}")
+    print(f"\nBajarildi. web/.env da UNICONTRACT_YEAR_START={config.YEAR_START + 1}"
+          + (f", bot/.env da ACADEMIC_YEAR={config.YEAR_START + 1}-{config.YEAR_START + 2}" if bot_env.exists() else ""))
+    print("Endi sayt va botni qayta ishga tushiring.")
+
+
+COMMANDS = {"yangi-yil": new_year, "inbox": inbox_once, "run": run, "create-user": create_user, "reset-password": reset_password, "demo": demo, "backup": backup}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"

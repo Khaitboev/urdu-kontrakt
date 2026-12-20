@@ -33,7 +33,10 @@ CURRENT_YEAR = year_label(YEAR_START)
 ACADEMIC_YEARS = [year_label(YEAR_START - 4 + i) for i in range(5)]
 
 PAYMENT_SOURCES = ["Bank", "Billing", "UzASBO", "Boshqa"]
-PAYMENT_KINDS = ["Kontrakt to‘lov", "Avvalgi yil qarzdorligi", "Boshqa"]
+PAYMENT_KINDS = ["Kontrakt to‘lov", "Avvalgi yil qarzdorligi", "Kredit", "Boshqa"]
+# Kontrakt qarzdorligiga qo'shilmaydigan to'lov shakllari (Sheets «Jami» formulasidagidek):
+# ta'lim krediti alohida hisobda yuritiladi, «Boshqa» — kontraktga aloqasiz tushum
+PAYMENT_KINDS_NOT_CONTRACT = ["Kredit", "Boshqa"]
 PAYMENT_STATES = ["To‘g‘ri", "Noto‘g‘ri", "Tekshirilmagan"]
 PAYMENT_PERIODS = ["Joriy yil", "Avvalgi yil"]
 # Shu holatdagi to'lovlar hisob-kitobga qo'shilmaydi (Sheets'dagi qoida)

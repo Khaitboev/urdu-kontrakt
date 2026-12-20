@@ -17,6 +17,7 @@ CONTRACT_FIELDS = {
     "agreement": "Asosiy / qo‘shimcha kelishuv", "dt": "Boshlang‘ich DT", "kt": "Boshlang‘ich KT",
     "reference": "Billing shartnomasi", "refund": "Qaytarilgan summa", "credit": "Billing to‘lovi (KT)",
     "billing_debt": "Billingdagi qarzdorlik", "note": "Izoh", "amount_note": "Summa aniqlanmagan (import)",
+    "credit_contract": "Kredit shartnoma summasi",
 }
 PAYMENT_FIELDS = {
     "date": "Sana", "amount": "Summa", "source": "To‘lov tizimi", "txn": "Tranzaksiya ID",
@@ -53,6 +54,7 @@ def contract_json(r):
         "external": r["external"], "agreement": r["agreement"], "dt": r["dt"], "kt": r["kt"],
         "reference": r["reference"], "refund": r["refund"], "credit": r["credit"], "oldCredit": r["old_credit"],
         "billingDebt": r["billing_debt"], "refPaid": r["ref_paid"], "note": r["note"], "amountNote": r["amount_note"],
+        "creditContract": r["credit_contract"],
         "createdBy": r["created_by"], "createdAt": r["created_at"],
         "updatedBy": r["updated_by"], "updatedAt": r["updated_at"],
     }
@@ -137,8 +139,10 @@ def _stamp(con, table, rid, by, created):
 
 
 def paid_sums(con, student_id, year):
+    kinds = config.PAYMENT_KINDS_NOT_CONTRACT
     rows = con.execute("SELECT period, SUM(amount) s FROM payments WHERE student_id=? AND year=? AND status<>? "
-                       "GROUP BY period", (student_id, year, config.PAYMENT_EXCLUDED)).fetchall()
+                       f"AND kind NOT IN ({','.join('?' * len(kinds))}) GROUP BY period",
+                       (student_id, year, config.PAYMENT_EXCLUDED, *kinds)).fetchall()
     d = {r["period"]: r["s"] or 0 for r in rows}
     return d.get("Joriy yil", 0), d.get("Avvalgi yil", 0)
 
@@ -241,6 +245,7 @@ def save_contract(con, scope, data, cid=None, by=""):
         **meta, "amount": amount, "date": date, "old": old_debt, "prior_years": json.dumps(prior),
         "note": as_text(data.get("note"), "Izoh", required=False),
         "amount_note": "",
+        "credit_contract": as_int(data.get("creditContract") or 0, "Kredit shartnoma summasi"),
         "old_credit": old_credit,
         "billing_debt": meta["dt"] - meta["kt"] + meta["reference"] + meta["refund"] - meta["credit"],
         "ref_paid": meta["credit"] - old_credit,

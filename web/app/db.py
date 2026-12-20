@@ -133,6 +133,7 @@ CREATE INDEX IF NOT EXISTS ix_pending_pinfl ON pending_payments(pinfl);
 # Mavjud bazaga qo'shilgan ustunlar: (jadval, ustun, ta'rif)
 MIGRATIONS = [
     ("contracts", "amount_note", "TEXT NOT NULL DEFAULT ''"),
+    ("contracts", "credit_contract", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 

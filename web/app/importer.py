@@ -256,6 +256,8 @@ def run(con, scope, kind, content: bytes, by: str):
             handler(con, scope, row, mapping, label, res)
         except ValueError as e:
             res["skipped"].append(f"{n}-qator: {e}")
+    if kind in ("students", "payments"):
+        res["matched"] = match_pending(con, label)
     con.commit()
     wb.close()
     res["skipped"] = res["skipped"][:300]
@@ -312,10 +314,20 @@ def _contracts(con, scope, row, mapping, label, res):
     st = _student_for(con, scope, row, mapping)
     year = config.CURRENT_YEAR
     old = con.execute("SELECT * FROM contracts WHERE student_id=? AND year=?", (st["id"], year)).fetchone()
-    amount = _money(_val(row, mapping, "amount"))
+    raw = _val(row, mapping, "amount")
+    try:
+        amount = _money(raw)
+    except ValueError:
+        amount = 0
     if amount <= 0:
-        raise ValueError("shartnoma summasi bo‘sh")
-    d = {"amount": amount}
+        # «2026-2027» katagi bo'sh yoki matn: shartnoma «Summa aniqlanmagan» ro'yxatiga tushadi
+        if old and old["amount"] > 0:
+            raise ValueError(f"summa aniqlanmagan ({raw or 'bo‘sh'}), avvalgi summa {old['amount']} saqlandi")
+        amount = 0
+        d = {"amount": 0, "amount_note": str(raw if raw not in (None, "") else "bo‘sh katak")[:200]}
+        res["undetermined"] = res.get("undetermined", 0) + 1
+    else:
+        d = {"amount": amount, "amount_note": ""}
     for k in ("number", "fund", "kind", "state", "external", "agreement", "account", "note"):
         if k in mapping:
             v = _ident(_val(row, mapping, k))
@@ -352,7 +364,10 @@ def _billing(con, scope, row, mapping, label, res):
 
 
 def _payments(con, scope, row, mapping, label, res):
-    st = _student_for(con, scope, row, mapping)
+    pinfl, hemis = _pinfl(_val(row, mapping, "pinfl")), _ident(_val(row, mapping, "hemis_id"))
+    st = _find_student(con, pinfl, hemis)
+    if st and not scope.can_write(st):
+        raise ValueError("bu fakultetga yozish ruxsati yo‘q")
     amount = _money(_val(row, mapping, "amount"))
     if amount == 0:
         raise ValueError("summa bo‘sh")
@@ -362,7 +377,7 @@ def _payments(con, scope, row, mapping, label, res):
     d["source"] = _choice(_val(row, mapping, "source"), config.PAYMENT_SOURCES, "Bank") or "Boshqa"
     txn = _ident(_val(row, mapping, "txn"))
     if not txn:
-        txn = f"IMP-{st['id']}-{d['date']}-{amount}"
+        txn = f"IMP-{st['id'] if st else (pinfl or hemis)}-{d['date']}-{amount}"
     d["txn"] = txn
     d["period"] = _choice(_val(row, mapping, "period"), config.PAYMENT_PERIODS, "Joriy yil") or "Joriy yil"
     for k in ("purpose", "treasury", "note"):
@@ -377,12 +392,47 @@ def _payments(con, scope, row, mapping, label, res):
     d["kind"] = _choice(_val(row, mapping, "kind"), config.PAYMENT_KINDS, None) or (
         config.PAYMENT_KINDS[1] if d["period"] == "Avvalgi yil" else config.PAYMENT_KINDS[0])
     d["status"] = _choice(_val(row, mapping, "status"), config.PAYMENT_STATES, None) or "Tekshirilmagan"
+    if not st:
+        if not (pinfl or hemis):
+            raise ValueError("JSHSHIR va HEMIS ID bo‘sh")
+        if not scope.can_import:
+            raise ValueError("talaba bazada topilmadi")
+        _queue_pending(con, pinfl, hemis, str(_val(row, mapping, "name") or ""), d, label, res)
+        return
     old = con.execute("SELECT * FROM payments WHERE source=? AND txn=?", (d["source"], txn)).fetchone()
     if old and old["student_id"] != st["id"]:
         raise ValueError(f"tranzaksiya {txn} boshqa talabaga yozilgan")
     if not old:
         d.update(student_id=st["id"], year=config.CURRENT_YEAR)
     _upsert(con, "payments", "p", PAYMENT_FIELDS, old, d, label, res)
+
+
+def _queue_pending(con, pinfl, hemis, name, d, label, res):
+    """Talabasi bazada yo'q to'lov «Kutilayotgan to'lovlar»ga yoziladi (manba + tranzaksiya bo'yicha bir marta)."""
+    con.execute(
+        "INSERT INTO pending_payments(pinfl, hemis_id, name, source, txn, data, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(source, txn) DO UPDATE SET pinfl=excluded.pinfl, hemis_id=excluded.hemis_id, name=excluded.name,"
+        " data=excluded.data",
+        (pinfl, hemis, name, d["source"], d["txn"], json.dumps(d, ensure_ascii=False), label, now_label()))
+    res["pending"] = res.get("pending", 0) + 1
+
+
+def match_pending(con, by: str) -> int:
+    """Kutilayotgan to'lovlarni bazadagi talabalarga bog'laydi. Bog'langanlar sonini qaytaradi."""
+    n = 0
+    for p in con.execute("SELECT * FROM pending_payments ORDER BY id").fetchall():
+        st = _find_student(con, p["pinfl"], p["hemis_id"])
+        if not st:
+            continue
+        d = json.loads(p["data"])
+        if not con.execute("SELECT 1 FROM payments WHERE source=? AND txn=?", (d["source"], d["txn"])).fetchone():
+            d.update(student_id=st["id"], year=config.CURRENT_YEAR)
+            cur = con.execute("INSERT INTO payments(" + ",".join(d) + ", created_by, created_at) VALUES ("
+                              + ",".join("?" * len(d)) + ",?,?)", (*d.values(), p["created_by"], p["created_at"]))
+            add_history(con, "p", cur.lastrowid, "Kutilayotgan ro‘yxatdan bog‘landi", by)
+            n += 1
+        con.execute("DELETE FROM pending_payments WHERE id=?", (p["id"],))
+    return n
 
 
 def _tutors(con, scope, row, mapping, label, res):

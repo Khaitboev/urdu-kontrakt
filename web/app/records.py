@@ -16,7 +16,7 @@ CONTRACT_FIELDS = {
     "due": "To‘lanishi kerak bo‘lgan summa", "state": "Shartnoma holati", "external": "Shartnoma holati (tashqi)",
     "agreement": "Asosiy / qo‘shimcha kelishuv", "dt": "Boshlang‘ich DT", "kt": "Boshlang‘ich KT",
     "reference": "Billing shartnomasi", "refund": "Qaytarilgan summa", "credit": "Billing to‘lovi (KT)",
-    "billing_debt": "Billingdagi qarzdorlik", "note": "Izoh",
+    "billing_debt": "Billingdagi qarzdorlik", "note": "Izoh", "amount_note": "Summa aniqlanmagan (import)",
 }
 PAYMENT_FIELDS = {
     "date": "Sana", "amount": "Summa", "source": "To‘lov tizimi", "txn": "Tranzaksiya ID",
@@ -52,7 +52,7 @@ def contract_json(r):
         "account": r["account"], "fund": r["fund"], "kind": r["kind"], "due": r["due"], "state": r["state"],
         "external": r["external"], "agreement": r["agreement"], "dt": r["dt"], "kt": r["kt"],
         "reference": r["reference"], "refund": r["refund"], "credit": r["credit"], "oldCredit": r["old_credit"],
-        "billingDebt": r["billing_debt"], "refPaid": r["ref_paid"], "note": r["note"],
+        "billingDebt": r["billing_debt"], "refPaid": r["ref_paid"], "note": r["note"], "amountNote": r["amount_note"],
         "createdBy": r["created_by"], "createdAt": r["created_at"],
         "updatedBy": r["updated_by"], "updatedAt": r["updated_at"],
     }
@@ -219,7 +219,9 @@ def save_contract(con, scope, data, cid=None, by=""):
         raise Invalid("Avvalgi qarz eski shartnomalar summasidan oshmasin.")
     meta = {}
     for k in TEXT_META:
-        meta[k] = as_text(data.get(k), CONTRACT_FIELDS[k], choices=config.CHOICES.get(k), maxlen=80)
+        # Importdan kelgan shartnomada raqam / ShG'H bo'lmasligi mumkin: majburiy emas
+        v = data.get(k) or (config.CHOICES[k][0] if k in config.CHOICES else "")
+        meta[k] = as_text(v, CONTRACT_FIELDS[k], required=False, choices=config.CHOICES.get(k), maxlen=80)
     meta["due"] = str(as_int(data.get("due"), CONTRACT_FIELDS["due"], allow_blank=True))
     cur_paid, old_paid = paid_sums(con, sid, year)
     for k in MONEY_META:
@@ -229,8 +231,8 @@ def save_contract(con, scope, data, cid=None, by=""):
         if v in ("", None) and k == "credit":
             v = cur_paid + old_paid
         meta[k] = as_int(v, CONTRACT_FIELDS[k])
-    if con.execute("SELECT 1 FROM contracts WHERE lower(number)=lower(?) AND year=? AND id IS NOT ?",
-                   (meta["number"], year, cid)).fetchone():
+    if meta["number"] and con.execute("SELECT 1 FROM contracts WHERE lower(number)=lower(?) AND year=? AND id IS NOT ?",
+                                      (meta["number"], year, cid)).fetchone():
         raise Invalid("Shartnoma raqami takrorlandi.")
     old_credit = old["old_credit"] if old else old_paid
     if meta["credit"] < old_credit:
@@ -238,6 +240,7 @@ def save_contract(con, scope, data, cid=None, by=""):
     d = {
         **meta, "amount": amount, "date": date, "old": old_debt, "prior_years": json.dumps(prior),
         "note": as_text(data.get("note"), "Izoh", required=False),
+        "amount_note": "",
         "old_credit": old_credit,
         "billing_debt": meta["dt"] - meta["kt"] + meta["reference"] + meta["refund"] - meta["credit"],
         "ref_paid": meta["credit"] - old_credit,

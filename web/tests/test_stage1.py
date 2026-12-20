@@ -67,3 +67,15 @@ def test_pending_payments(client):  # noqa: F811
     assert [x["transaction"] for x in left] == ["TX-P3"]
     assert client.delete(f"/api/pending/{left[0]['id']}", headers=H).status_code == 200
     assert client.get("/api/pending").json() == []
+
+
+def test_prior_year_text_does_not_skip_row(client):  # noqa: F811
+    setup_admin(client)
+    upload(client, "students", [["F.I.Sh.", "JSHSHIR", "Fakultet", "Guruh"],
+                                ["D", "66666666666666", "Tarix va huquq", "TH-1"]])
+    r = upload(client, "contracts", [["JSHSHIR", "2022-2023", "2023-2024", "2024-2025", "2025-2026", "2026-2027"],
+                                     ["66666666666666", 0, 0, "grant", 8140000, 8954000]])
+    j = r.json()
+    assert j["created"] == 1 and not j["skipped"], j
+    c = client.get("/api/data").json()["contracts"][0]
+    assert c["amount"] == 8954000 and c["priorYears"] == [0, 0, 0, 8140000]

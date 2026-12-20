@@ -367,7 +367,11 @@ def _contracts(con, scope, row, mapping, label, res):
     prior = json.loads(old["prior_years"]) if old else [0, 0, 0, 0]
     for i in range(4):
         if f"y{i}" in mapping:
-            prior[i] = _money(_val(row, mapping, f"y{i}"))
+            try:
+                prior[i] = _money(_val(row, mapping, f"y{i}"))
+            except ValueError:
+                # «grant», «perevod», «#Н/Д» kabi matn — o'sha yil 0 deb olinadi, qator tashlab ketilmaydi
+                prior[i] = 0
     d["prior_years"] = json.dumps(prior)
     if not old:
         d.update(student_id=st["id"], year=year, reference=amount)

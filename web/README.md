@@ -66,4 +66,6 @@ web/
   manage.py         boshqaruv buyruqlari
 ```
 
-Keyingi bosqichlar: HEMIS va Billing’dan xodim sessiyasi orqali avtomatik o‘qish (`integrations/`), botni shu bazaga ulash.
+Telegram bot shu bazadan o‘qiydi: `bot/.env` da `DATA_SOURCE=site` (batafsil `bot/README.md`).
+
+Keyingi bosqich: HEMIS va Billing’dan xodim sessiyasi orqali avtomatik o‘qish (`integrations/`).

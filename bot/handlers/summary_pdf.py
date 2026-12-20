@@ -44,7 +44,7 @@ async def send_faculty_pdf(message: Message, db, fid):
 
 @router.message(Role("dean", "dekan", "accountant"), F.text == B.SUMMARY_PDF)
 async def dean_pdf(message: Message, profile, db):
-    if not config.SHEETS_MODE:
+    if not config.GOOGLE_MODE:
         await message.answer("Bu bo'lim faqat Google Sheets ulanganida ishlaydi.")
         return
     await send_faculty_pdf(message, db, profile.faculty_id)

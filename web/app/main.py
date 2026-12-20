@@ -244,6 +244,30 @@ async def edit_payment(rid: int, request: Request, u=Depends(current_user), con=
     return await _save(request, u, con, records.save_payment, rid)
 
 
+@app.post("/api/payments/status")
+async def payments_status(request: Request, u=Depends(current_user), con=Depends(get_con)):
+    """Tekshiruv navbati: belgilangan to'lovlarga bir yo'la holat qo'yish."""
+    d = await request.json()
+    status = d.get("status")
+    if status not in config.PAYMENT_STATES:
+        return bad("Holatni tanlang.")
+    ids = [int(x) for x in (d.get("ids") or [])][:5000]
+    scope, by, n = Scope(u), actor(u), 0
+    for pid in ids:
+        p = con.execute("SELECT * FROM payments WHERE id=?", (pid,)).fetchone()
+        st = p and con.execute("SELECT * FROM students WHERE id=?", (p["student_id"],)).fetchone()
+        if not st or not scope.can_write(st):
+            con.rollback()
+            return bad("Ba’zi to‘lovlarni o‘zgartirishga ruxsat yo‘q.", 403)
+        if p["status"] == status:
+            continue
+        con.execute("UPDATE payments SET status=?, updated_by=?, updated_at=? WHERE id=?", (status, by, db.now_label(), pid))
+        db.add_history(con, "p", pid, "Tekshirildi", by, [{"field": "Holat", "old": p["status"], "next": status}])
+        n += 1
+    con.commit()
+    return {"ok": True, "changed": n}
+
+
 # ---------- kutilayotgan to'lovlar ----------
 
 def _pending_json(r):

@@ -84,6 +84,7 @@ ALIASES = {
         "agreement": ["asosiy qoshimcha kelishuv"],
         "account": ["shgh"],
         "old": ["avvalgi yil boshlangich qarzi", "boshlangich qarz"],
+        "credit_contract": ["kredit shartnoma", "kredit shartnoma summasi", "talim krediti shartnomasi"],
         "note": ["izoh"],
         **{f"y{i}": [norm(y)] for i, y in enumerate(config.ACADEMIC_YEARS[:4])},
     },
@@ -339,6 +340,8 @@ def _contracts(con, scope, row, mapping, label, res):
         d["due"] = "" if v in (None, "") else str(_money(v))
     if "old" in mapping:
         d["old"] = _money(_val(row, mapping, "old"))
+    if "credit_contract" in mapping:
+        d["credit_contract"] = _money(_val(row, mapping, "credit_contract"))
     prior = json.loads(old["prior_years"]) if old else [0, 0, 0, 0]
     for i in range(4):
         if f"y{i}" in mapping:
@@ -389,8 +392,7 @@ def _payments(con, scope, row, mapping, label, res):
             d[k] = "" if v in (None, "") else str(_money(v))
     if "treasury_date" in mapping:
         d["treasury_date"] = _date(_val(row, mapping, "treasury_date"))
-    d["kind"] = _choice(_val(row, mapping, "kind"), config.PAYMENT_KINDS, None) or (
-        config.PAYMENT_KINDS[1] if d["period"] == "Avvalgi yil" else config.PAYMENT_KINDS[0])
+    d["kind"] = _payment_kind(_val(row, mapping, "kind"), d["period"])
     d["status"] = _choice(_val(row, mapping, "status"), config.PAYMENT_STATES, None) or "Tekshirilmagan"
     if not st:
         if not (pinfl or hemis):
@@ -405,6 +407,21 @@ def _payments(con, scope, row, mapping, label, res):
     if not old:
         d.update(student_id=st["id"], year=config.CURRENT_YEAR)
     _upsert(con, "payments", "p", PAYMENT_FIELDS, old, d, label, res)
+
+
+def _payment_kind(v, period):
+    """Tushum «To‘lov shakli»: Kontrakt / Kredit / Boshqa (Sheets) yoki sayt ro'yxatidagi qiymat."""
+    exact = _choice(v, config.PAYMENT_KINDS, None)
+    if exact:
+        return exact
+    n = norm(v)
+    if n.startswith("kredit"):
+        return "Kredit"
+    if n.startswith("boshqa"):
+        return "Boshqa"
+    if n.startswith("avvalgi"):
+        return "Avvalgi yil qarzdorligi"
+    return "Avvalgi yil qarzdorligi" if period == "Avvalgi yil" else "Kontrakt to‘lov"
 
 
 def _queue_pending(con, pinfl, hemis, name, d, label, res):

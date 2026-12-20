@@ -237,7 +237,19 @@ def _find_student(con, pinfl, hemis):
     return None
 
 
-def run(con, scope, kind, content: bytes, by: str):
+UNDO_TABLES = {"students", "contracts", "payments", "pending_payments", "users"}
+ENTITY = {"students": "s", "contracts": "c", "payments": "p"}
+
+
+def _log(con, res, tbl, row_id, action, before=None):
+    """Importni qaytarish uchun: created — o'chiriladi, updated/deleted — avvalgi holat tiklanadi."""
+    iid = res.get("_iid") if res else None
+    if iid:
+        con.execute("INSERT INTO import_log(import_id, tbl, row_id, action, before) VALUES (?,?,?,?,?)",
+                    (iid, tbl, row_id, action, json.dumps(before or {}, ensure_ascii=False)))
+
+
+def run(con, scope, kind, content: bytes, by: str, filename: str = ""):
     if kind not in KINDS:
         raise ImportError_("Noma’lum import turi.")
     try:
@@ -248,6 +260,8 @@ def run(con, scope, kind, content: bytes, by: str):
     hdr, mapping = _find_header(ws, kind)
     label = f"Import: {KINDS[kind]} · {by}"
     res = {"kind": KINDS[kind], "created": 0, "updated": 0, "unchanged": 0, "skipped": [], "credentials": []}
+    res["_iid"] = con.execute("INSERT INTO imports(kind, filename, by, at) VALUES (?,?,?,?)",
+                              (kind, filename[:200], by, now_label())).lastrowid
     handler = {"students": _students, "contracts": _contracts, "billing": _billing,
                "payments": _payments, "tutors": _tutors}[kind]
     for n, row in enumerate(ws.iter_rows(min_row=hdr + 1, values_only=True), start=hdr + 1):
@@ -258,7 +272,12 @@ def run(con, scope, kind, content: bytes, by: str):
         except ValueError as e:
             res["skipped"].append(f"{n}-qator: {e}")
     if kind in ("students", "payments"):
-        res["matched"] = match_pending(con, label)
+        res["matched"] = match_pending(con, label, res)
+    iid = res.pop("_iid")
+    res["importId"] = iid
+    con.execute("UPDATE imports SET summary=? WHERE id=?", (json.dumps(
+        {k: res.get(k, 0) for k in ("created", "updated", "unchanged", "pending", "matched", "undetermined")}
+        | {"skipped": len(res["skipped"])}), iid))
     con.commit()
     wb.close()
     res["skipped"] = res["skipped"][:300]
@@ -271,6 +290,8 @@ def _upsert(con, table, entity, labels, old, d, label, res):
         if not ch:
             res["unchanged"] += 1
             return old["id"]
+        _log(con, res, table, old["id"], "updated",
+             {k: old[k] for k in (*d.keys(), "updated_by", "updated_at")})
         con.execute(f"UPDATE {table} SET " + ",".join(f"{k}=?" for k in d) + ", updated_by=?, updated_at=? WHERE id=?",
                     (*d.values(), label, now_label(), old["id"]))
         add_history(con, entity, old["id"], "Import orqali yangilandi", label, ch)
@@ -279,6 +300,7 @@ def _upsert(con, table, entity, labels, old, d, label, res):
     cur = con.execute(f"INSERT INTO {table}(" + ",".join(d) + ", created_by, created_at) VALUES ("
                       + ",".join("?" * len(d)) + ",?,?)", (*d.values(), label, now_label()))
     add_history(con, entity, cur.lastrowid, "Import orqali yaratildi", label)
+    _log(con, res, table, cur.lastrowid, "created")
     res["created"] += 1
     return cur.lastrowid
 
@@ -426,15 +448,20 @@ def _payment_kind(v, period):
 
 def _queue_pending(con, pinfl, hemis, name, d, label, res):
     """Talabasi bazada yo'q to'lov «Kutilayotgan to'lovlar»ga yoziladi (manba + tranzaksiya bo'yicha bir marta)."""
-    con.execute(
+    old = con.execute("SELECT * FROM pending_payments WHERE source=? AND txn=?", (d["source"], d["txn"])).fetchone()
+    if old:
+        _log(con, res, "pending_payments", old["id"], "updated", {k: old[k] for k in ("pinfl", "hemis_id", "name", "data")})
+    cur = con.execute(
         "INSERT INTO pending_payments(pinfl, hemis_id, name, source, txn, data, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)"
         " ON CONFLICT(source, txn) DO UPDATE SET pinfl=excluded.pinfl, hemis_id=excluded.hemis_id, name=excluded.name,"
         " data=excluded.data",
         (pinfl, hemis, name, d["source"], d["txn"], json.dumps(d, ensure_ascii=False), label, now_label()))
+    if not old:
+        _log(con, res, "pending_payments", cur.lastrowid, "created")
     res["pending"] = res.get("pending", 0) + 1
 
 
-def match_pending(con, by: str) -> int:
+def match_pending(con, by: str, res=None) -> int:
     """Kutilayotgan to'lovlarni bazadagi talabalarga bog'laydi. Bog'langanlar sonini qaytaradi."""
     n = 0
     for p in con.execute("SELECT * FROM pending_payments ORDER BY id").fetchall():
@@ -447,7 +474,9 @@ def match_pending(con, by: str) -> int:
             cur = con.execute("INSERT INTO payments(" + ",".join(d) + ", created_by, created_at) VALUES ("
                               + ",".join("?" * len(d)) + ",?,?)", (*d.values(), p["created_by"], p["created_at"]))
             add_history(con, "p", cur.lastrowid, "Kutilayotgan ro‘yxatdan bog‘landi", by)
+            _log(con, res, "payments", cur.lastrowid, "created")
             n += 1
+        _log(con, res, "pending_payments", p["id"], "deleted", dict(p))
         con.execute("DELETE FROM pending_payments WHERE id=?", (p["id"],))
     return n
 
@@ -463,6 +492,7 @@ def _tutors(con, scope, row, mapping, label, res):
         cur = con.execute("INSERT INTO users(username, full_name, password_hash, role, created_at) VALUES (?,?,?,?,?)",
                           (username, name, hash_password(password), "tutor", now_label()))
         t = con.execute("SELECT * FROM users WHERE id=?", (cur.lastrowid,)).fetchone()
+        _log(con, res, "users", t["id"], "created")
         res["credentials"].append({"full_name": name, "username": username, "password": password})
     pinfl, hemis, grp = _pinfl(_val(row, mapping, "pinfl")), _ident(_val(row, mapping, "hemis_id")), _val(row, mapping, "grp")
     if pinfl or hemis:
@@ -478,3 +508,37 @@ def _tutors(con, scope, row, mapping, label, res):
         if not scope.can_write(st):
             raise ValueError("bu fakultetga yozish ruxsati yo‘q")
         _upsert(con, "students", "s", STUDENT_FIELDS, st, {"tutor_id": t["id"]}, label, res)
+
+
+def undo(con, import_id: int, by: str) -> dict:
+    """Importni qaytaradi. Faqat oxirgi (hali qaytarilmagan) importni: undan keyingilari unga tayanishi mumkin."""
+    imp = con.execute("SELECT * FROM imports WHERE id=?", (import_id,)).fetchone()
+    if not imp or imp["undone_at"]:
+        raise ImportError_("Import topilmadi yoki allaqachon qaytarilgan.")
+    last = con.execute("SELECT MAX(id) FROM imports WHERE undone_at=''").fetchone()[0]
+    if last != import_id:
+        raise ImportError_("Faqat eng oxirgi importni qaytarish mumkin. Avval undan keyingilarini qaytaring.")
+    n = {"deleted": 0, "restored": 0}
+    for r in con.execute("SELECT * FROM import_log WHERE import_id=? ORDER BY id DESC", (import_id,)).fetchall():
+        tbl = r["tbl"]
+        if tbl not in UNDO_TABLES:
+            continue
+        before = json.loads(r["before"])
+        if r["action"] == "created":
+            con.execute(f"DELETE FROM {tbl} WHERE id=?", (r["row_id"],))
+            n["deleted"] += 1
+        elif r["action"] == "updated" and before:
+            cols = [k for k in before if re.fullmatch(r"[a-z_]+", k)]
+            con.execute(f"UPDATE {tbl} SET " + ",".join(f"{k}=?" for k in cols) + " WHERE id=?",
+                        (*[before[k] for k in cols], r["row_id"]))
+            if tbl in ENTITY:
+                add_history(con, ENTITY[tbl], r["row_id"], "Import qaytarildi", by)
+            n["restored"] += 1
+        elif r["action"] == "deleted" and before:
+            cols = [k for k in before if re.fullmatch(r"[a-z_]+", k)]
+            con.execute(f"INSERT OR IGNORE INTO {tbl}(" + ",".join(cols) + ") VALUES (" + ",".join("?" * len(cols)) + ")",
+                        tuple(before[k] for k in cols))
+            n["restored"] += 1
+    con.execute("UPDATE imports SET undone_by=?, undone_at=? WHERE id=?", (by, now_label(), import_id))
+    con.commit()
+    return n

@@ -128,6 +128,26 @@ CREATE TABLE IF NOT EXISTS pending_payments (
     UNIQUE(source, txn)
 );
 CREATE INDEX IF NOT EXISTS ix_pending_pinfl ON pending_payments(pinfl);
+-- Importlar jurnali va har bir o'zgargan yozuvning avvalgi holati (importni qaytarish uchun)
+CREATE TABLE IF NOT EXISTS imports (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    filename TEXT NOT NULL DEFAULT '',
+    by TEXT NOT NULL,
+    at TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '{}',
+    undone_by TEXT NOT NULL DEFAULT '',
+    undone_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS import_log (
+    id INTEGER PRIMARY KEY,
+    import_id INTEGER NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
+    tbl TEXT NOT NULL,
+    row_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    before TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS ix_import_log ON import_log(import_id);
 """
 
 # Mavjud bazaga qo'shilgan ustunlar: (jadval, ustun, ta'rif)

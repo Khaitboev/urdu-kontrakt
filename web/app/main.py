@@ -8,10 +8,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from urllib.parse import quote
+
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response as RawResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, config, db, importer, records
+from . import auth, config, db, importer, records, reports
 from .roles import ROLES, Scope, split
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -315,10 +317,61 @@ async def import_file(kind: str, file: UploadFile = File(...), u=Depends(current
     if len(content) > 30 * 1024 * 1024:
         return bad("Fayl 30 MB dan katta.")
     try:
-        return importer.run(con, scope, kind, content, actor(u))
+        return importer.run(con, scope, kind, content, actor(u), file.filename or "")
     except importer.ImportError_ as e:
         con.rollback()
         return bad(e)
+
+
+@app.get("/api/imports")
+def imports_list(u=Depends(current_user), con=Depends(get_con)):
+    if not Scope(u).can_import:
+        return []
+    rows = con.execute("SELECT * FROM imports ORDER BY id DESC LIMIT 30").fetchall()
+    last = con.execute("SELECT MAX(id) FROM imports WHERE undone_at=''").fetchone()[0]
+    return [{"id": str(r["id"]), "kind": importer.KINDS.get(r["kind"], r["kind"]), "filename": r["filename"],
+             "by": r["by"], "at": r["at"], "summary": json.loads(r["summary"]), "undoneBy": r["undone_by"],
+             "undoneAt": r["undone_at"], "canUndo": r["id"] == last} for r in rows]
+
+
+@app.post("/api/imports/{iid}/undo")
+def import_undo(iid: int, u=Depends(current_user), con=Depends(get_con)):
+    if not Scope(u).can_import:
+        return bad("Faqat administrator va bosh buxgalter uchun.", 403)
+    try:
+        return importer.undo(con, iid, actor(u))
+    except importer.ImportError_ as e:
+        con.rollback()
+        return bad(e)
+
+
+# ---------- hujjatlar ----------
+
+def _download(content: bytes, filename: str, media: str):
+    return RawResponse(content, media_type=media, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}", "Cache-Control": "no-store"})
+
+
+@app.post("/api/export")
+async def export_xlsx(request: Request, u=Depends(current_user)):
+    """Saytdagi jadvalni (foydalanuvchi ko'rib turgan ruxsat doirasidagi) Excel faylga aylantiradi."""
+    d = await request.json()
+    rows = d.get("rows") or []
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, list) for r in rows):
+        return bad("Jadval bo‘sh.")
+    name = records.re.sub(r"[^\w\-]+", "_", str(d.get("name") or "hisobot"))[:60]
+    return _download(reports.xlsx(name, rows), f"UniContract_{name}_{db.today()}.xlsx",
+                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.get("/api/students/{sid}/statement.pdf")
+def statement(sid: int, u=Depends(current_user), con=Depends(get_con)):
+    st = con.execute("SELECT * FROM students WHERE id=?", (sid,)).fetchone()
+    if not st or not Scope(u).can_read(st):
+        raise HTTPException(404, "Talaba topilmadi.")
+    pdf = reports.statement_pdf(con, sid, actor(u))
+    safe = records.re.sub(r"[^\w\-]+", "_", st["name"])[:60]
+    return _download(pdf, f"Malumotnoma_{safe}.pdf", "application/pdf")
 
 
 # ---------- foydalanuvchilar ----------

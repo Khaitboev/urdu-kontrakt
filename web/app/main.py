@@ -108,15 +108,30 @@ async def setup(request: Request, response: Response, con=Depends(get_con)):
 @app.post("/api/login")
 async def login(request: Request, response: Response, con=Depends(get_con)):
     d = await request.json()
-    u = con.execute("SELECT * FROM users WHERE username=? AND active=1", (str(d.get("username", "")).strip(),)).fetchone()
+    username, ip = str(d.get("username", "")).strip(), _ip(request)
+    left = auth.lock_seconds(con, username, ip)
+    if left:
+        auth.log_event(con, username, auth.LOCKED, ip=ip)
+        return bad(f"Juda ko‘p noto‘g‘ri urinish. {max(1, round(left / 60))} daqiqadan so‘ng qayta urinib ko‘ring "
+                   "yoki administratorga murojaat qiling.", 429)
+    u = con.execute("SELECT * FROM users WHERE username=? AND active=1", (username,)).fetchone()
     if not u or not auth.check_password(str(d.get("password", "")), u["password_hash"]):
+        auth.log_event(con, username, auth.FAIL, u["id"] if u else None, ip)
         return bad("Login yoki parol noto‘g‘ri.", 401)
+    auth.log_event(con, username, auth.OK, u["id"], ip)
     _set_cookie(response, auth.new_session(con, u["id"]))
     return {"ok": True}
 
 
+def _ip(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
 @app.post("/api/logout")
 def logout(request: Request, response: Response, con=Depends(get_con)):
+    u = auth.session_user(con, request.cookies.get(COOKIE, ""))
+    if u:
+        auth.log_event(con, u["username"], auth.LOGOUT, u["id"], _ip(request))
     auth.drop_session(con, request.cookies.get(COOKIE, ""))
     response.delete_cookie(COOKIE)
     return {"ok": True}
@@ -159,6 +174,7 @@ def data(u=Depends(current_user), con=Depends(get_con)):
                "canImport": scope.can_import, "anyWrite": scope.any_write(),
                "writeFaculties": [f for f in all_fac if scope.can_write_faculty(f)]},
         "university": config.UNIVERSITY, "year": year, "academicYears": config.ACADEMIC_YEARS,
+        "loginMaxFails": config.LOGIN_MAX_FAILS, "lockMinutes": int(config.LOCK_MINUTES),
         "today": db.today(), "faculties": all_fac,
         "tutors": [{"id": str(k), "name": v} for k, v in sorted(tutors.items(), key=lambda x: x[1])],
         "choices": config.CHOICES, "paymentSources": config.PAYMENT_SOURCES, "paymentKinds": config.PAYMENT_KINDS,
@@ -427,8 +443,33 @@ def _create_user(con, d):
 @app.get("/api/users")
 def users(u=Depends(current_user), con=Depends(get_con)):
     _require_manage(u)
-    return {"users": [_user_json(r) for r in con.execute("SELECT * FROM users ORDER BY role, full_name")],
+    last = {r[0]: r[1] for r in con.execute(
+        "SELECT user_id, at FROM login_log WHERE id IN (SELECT MAX(id) FROM login_log WHERE event=? GROUP BY user_id)",
+        (auth.OK,))}
+    return {"users": [_user_json(r) | {"lastLogin": last.get(r["id"], ""),
+                                       "lockedMinutes": -(-auth.lock_seconds(con, r["username"]) // 60)}
+                      for r in con.execute("SELECT * FROM users ORDER BY role, full_name")],
             "roles": {k: v["name"] for k, v in ROLES.items()}}
+
+
+@app.get("/api/logins")
+def logins(u=Depends(current_user), con=Depends(get_con)):
+    """Kirishlar jurnali (oxirgi 300 ta) — faqat administrator."""
+    _require_manage(u)
+    names = {r["id"]: r["full_name"] for r in con.execute("SELECT id, full_name FROM users")}
+    return [{"at": r["at"], "username": r["username"], "name": names.get(r["user_id"], ""), "ip": r["ip"],
+             "event": r["event"], "eventName": auth.EVENT_NAMES.get(r["event"], r["event"]), "note": r["note"]}
+            for r in con.execute("SELECT * FROM login_log ORDER BY id DESC LIMIT 300")]
+
+
+@app.post("/api/users/{uid}/unlock")
+def unlock_user(uid: int, request: Request, u=Depends(current_user), con=Depends(get_con)):
+    _require_manage(u)
+    t = con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if not t:
+        return bad("Foydalanuvchi topilmadi.", 404)
+    auth.log_event(con, t["username"], auth.UNLOCK, t["id"], _ip(request), note=actor(u))
+    return {"ok": True}
 
 
 @app.post("/api/users")

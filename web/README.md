@@ -46,6 +46,7 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
 | `python manage.py reset-password` | parolni almashtiradi |
 | `python manage.py backup` | bazani `data/backup/` ga nusxalaydi |
 | `python manage.py demo` | bo‘sh bazaga sinov ma’lumotlari |
+| `python manage.py yangi-yil [--tasdiqlash]` | yangi o‘quv yiliga o‘tish: avval nima bo‘lishini ko‘rsatadi, `--tasdiqlash` bilan bajaradi |
 | `python manage.py inbox [--hozir]` | `data/kiruvchi/` dagi fayllarni bir marta import qiladi (`--hozir`: 10 soniya kutmasdan) |
 | `python -m pytest tests` | testlar |
 
@@ -54,6 +55,23 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
 - Baza: `web/data/unicontract.db` (SQLite). Repozitoriyga qo‘shilmaydi. Muntazam `backup` qiling.
 - Sozlamalar: `web/.env` (namuna: `.env.example`) — o‘quv yili, universitet nomi, sessiya muddati.
 - Hisob-kitob qoidalari bitta joyda — `app/calc.py` (brauzer uchun `static/calc.js`, ikkalasi `tests/calc_cases.json` bilan tekshiriladi). Qoida o‘zgarsa, avval shu misollarni yangilang. Qoidalar v0.9 maketidagi bilan bir xil: jami shartnoma = avvalgi 4 yil + joriy yil; jami to‘lov = avvalgi yillarda to‘langan + joriy va avvalgi yil to‘lovlari; Billing qoldig‘i = DT − KT + shartnoma + qaytarilgan − to‘langan (KT).
+
+## Xavfsizlik: kirishlar jurnali va bloklash
+
+- Har bir kirish, chiqish, noto‘g‘ri parol va bloklash «Foydalanuvchilar» sahifasidagi «Kirishlar jurnali»da ko‘rinadi (sana, login, kompyuter IP manzili). Har bir foydalanuvchining oxirgi kirish vaqti ham ko‘rsatiladi.
+- Ketma-ket 5 marta noto‘g‘ri paroldan keyin login 15 daqiqaga bloklanadi; bu vaqtda to‘g‘ri parol ham qabul qilinmaydi. Administrator «Blokdan chiqarish» tugmasi bilan yoki `manage.py reset-password` bilan darhol ochadi.
+- Bitta kompyuterdan (IP) 15 daqiqada 20 ta noto‘g‘ri urinish bo‘lsa, o‘sha kompyuter ham vaqtincha bloklanadi (saytning o‘z kompyuteri bundan mustasno).
+- Sozlamalar (`web/.env`): `UNICONTRACT_LOGIN_MAX_FAILS`, `UNICONTRACT_LOCK_MINUTES`, `UNICONTRACT_IP_MAX_FAILS`.
+
+## Yangi o‘quv yiliga o‘tish
+
+1. `python manage.py yangi-yil` — o‘zgartirmasdan ko‘rsatadi: nechta shartnoma o‘tadi, qancha qarz va ortiqcha to‘lov ko‘chadi.
+2. `python manage.py yangi-yil --tasdiqlash` — avval bazaning nusxasini oladi, so‘ng har bir shartnomadan yangi yil shartnomasini yaratadi:
+   - avvalgi 4 yil ustunlari bir yilga suriladi (joriy yil summasi «avvalgi yillar»ga o‘tadi);
+   - yil oxiridagi jami qarz «Avvalgi yil boshlang‘ich qarzi» bo‘ladi (ortiqcha to‘lov — manfiy);
+   - yangi yil summasi 0, shartnoma «Summa aniqlanmagan» ro‘yxatida turadi — shartnomalar importi bilan to‘ldiriladi.
+   - Talabaning jami qarzi o‘tishdan oldin va keyin bir xil. Eski yil shartnoma va to‘lovlari o‘chirilmaydi.
+3. Buyruq `web/.env` dagi `UNICONTRACT_YEAR_START` va `bot/.env` dagi `ACADEMIC_YEAR` ni o‘zi yangilaydi. Keyin sayt va botni qayta ishga tushiring.
 
 ## Avtomatik import papkasi
 
@@ -78,6 +96,7 @@ web/
   app/records.py    talaba / shartnoma / to‘lov: tekshiruv, saqlash, tarix
   app/importer.py   Excel import
   app/inbox.py      avtomatik import papkasi
+  app/rollover.py   yangi o‘quv yiliga o‘tish
   app/roles.py      rollar va ruxsat doirasi
   app/static/       sayt (v0.9 dizayni)
   manage.py         boshqaruv buyruqlari

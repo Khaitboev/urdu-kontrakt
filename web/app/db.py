@@ -139,6 +139,19 @@ CREATE TABLE IF NOT EXISTS imports (
     undone_by TEXT NOT NULL DEFAULT '',
     undone_at TEXT NOT NULL DEFAULT ''
 );
+-- Kirishlar jurnali: har bir urinish (muvaffaqiyatli / noto'g'ri parol / bloklangan), chiqish va blokdan chiqarish
+CREATE TABLE IF NOT EXISTS login_log (
+    id INTEGER PRIMARY KEY,
+    ts REAL NOT NULL,
+    at TEXT NOT NULL,
+    username TEXT NOT NULL,
+    user_id INTEGER,
+    ip TEXT NOT NULL DEFAULT '',
+    event TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_login_user ON login_log(username, ts);
+CREATE INDEX IF NOT EXISTS ix_login_ip ON login_log(ip, ts);
 CREATE TABLE IF NOT EXISTS import_log (
     id INTEGER PRIMARY KEY,
     import_id INTEGER NOT NULL REFERENCES imports(id) ON DELETE CASCADE,

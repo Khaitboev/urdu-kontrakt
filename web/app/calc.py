@@ -12,7 +12,10 @@ Qoidalar (v0.9 maketi va Abror qarorlari, 2026-12-20):
   * jami shartnoma = avvalgi 4 yil + joriy yil;
     jami to'langan = (avvalgi 4 yil − avvalgi yil qoldig'i) + joriy yil + avvalgi yil to'lovlari;
     qarz = jami shartnoma − jami to'langan (0 bo'lsa «To‘liq to‘langan», manfiy — «Haqdor»);
-  * T % nazorati: ⌈yillik shartnoma × T/100⌉ − joriy yil to'lovi (manfiy bo'lsa 0).
+  * T % nazorati: ⌈yillik shartnoma × T/100⌉ − joriy yil to'lovi (manfiy bo'lsa 0);
+  * «Davr boshiga qoldiq» (2022 gacha, contracts.opening_applied, Sheets'dagidek): to'lov hisoblanmaydi —
+    musbat bo'lsa jami shartnomaga qo'shiladi, manfiy bo'lsa faqat qarzdan ayiriladi. U «old» ichida saqlanadi,
+    shuning uchun avvalgi yillarda to'langan = avvalgi 4 yil − (old − davr boshi).
 """
 import json
 import math
@@ -61,6 +64,13 @@ def prior_list(contract) -> list:
     return [int(x or 0) for x in v]
 
 
+def opening_of(contract) -> int:
+    v = _get(contract, "opening", None)
+    if v is None:
+        v = _get(contract, "opening_applied", 0)
+    return int(v or 0)
+
+
 def milestone_target(amount, percent) -> int:
     return math.ceil(amount * percent / 100)
 
@@ -77,14 +87,15 @@ def figures(contract, cur_paid=0, old_paid=0) -> dict:
     """Bitta talaba shartnomasi bo'yicha barcha ko'rsatkichlar (static/calc.js: UC.figures bilan bir xil)."""
     amount = int(_get(contract, "amount", 0) or 0)
     old = int(_get(contract, "old", 0) or 0)
+    opening = opening_of(contract)
     prior = prior_list(contract)
     prior_total = sum(prior)
-    total_contract = prior_total + amount
-    opening_paid = prior_total - old
+    total_contract = prior_total + amount + max(opening, 0)
+    opening_paid = prior_total - (old - opening)
     total_paid = opening_paid + cur_paid + old_paid
-    signed = total_contract - total_paid
+    signed = total_contract - total_paid + min(opening, 0)
     return {
-        "amount": amount, "old": old, "prior": prior, "priorTotal": prior_total,
+        "amount": amount, "old": old, "opening": opening, "prior": prior, "priorTotal": prior_total,
         "curPaid": cur_paid, "oldPaid": old_paid,
         "totalContract": total_contract, "openingPaid": opening_paid, "totalPaid": total_paid,
         "signedDebt": signed, "state": contract_state(signed),

@@ -55,6 +55,12 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
 - Sozlamalar: `web/.env` (namuna: `.env.example`) — o‘quv yili, universitet nomi, sessiya muddati.
 - Hisob-kitob qoidalari bitta joyda — `app/calc.py` (brauzer uchun `static/calc.js`, ikkalasi `tests/calc_cases.json` bilan tekshiriladi). Qoida o‘zgarsa, avval shu misollarni yangilang. Qoidalar v0.9 maketidagi bilan bir xil: jami shartnoma = avvalgi 4 yil + joriy yil; jami to‘lov = avvalgi yillarda to‘langan + joriy va avvalgi yil to‘lovlari; Billing qoldig‘i = DT − KT + shartnoma + qaytarilgan − to‘langan (KT).
 
+## Billing eksportlari (billing.edu.uz)
+
+- «Тўлов шартномаси» (shartnomalar) fayli shartnomalar importi sifatida taniladi. Sana `12/17/2026` (oy/kun/yil) to‘g‘ri o‘qiladi. «Бекор килинди» holatidagi shartnoma o‘tkazilmaydi, summasi 0 bo‘lgan qo‘shimcha kelishuv asosiy shartnoma summasini o‘chirmaydi.
+- To‘lovlar fayli to‘lovlar importi sifatida taniladi. JSHSHIR «Талаба Ф.И.Ш» ustunining boshidan olinadi. «Тўлов харакати» = «Қайтарилган» bo‘lsa summa manfiy (qaytarish) yoziladi, «Ҳолати» = «Рад этилган» bo‘lsa to‘lov «Noto‘g‘ri» bo‘ladi. «Тасдиқланган» buxgalter tekshiruvini o‘zgartirmaydi. To‘lov tizimi: Munis yoki UzASBO.
+- Ikkala faylni `data/kiruvchi/` papkasiga tashlash yoki Import sahifasidan yuklash mumkin. Qayta yuklashda takror yozilmaydi.
+
 ## Avtomatik import papkasi
 
 Sayt ishlab turganda `web/data/kiruvchi/` papkasi har daqiqada tekshiriladi. HEMIS eksporti, shartnomalar, Billing DT-KT, to‘lovlar yoki tyutorlar Excel faylini shu papkaga tashlash kifoya.

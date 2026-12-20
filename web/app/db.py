@@ -154,6 +154,8 @@ CREATE INDEX IF NOT EXISTS ix_import_log ON import_log(import_id);
 MIGRATIONS = [
     ("contracts", "amount_note", "TEXT NOT NULL DEFAULT ''"),
     ("contracts", "credit_contract", "INTEGER NOT NULL DEFAULT 0"),
+    # «Davr boshiga qoldiq» (2022 gacha): «old» ga qo'shilgan qism — qayta importda ikki marta qo'shilmasligi uchun
+    ("contracts", "opening_applied", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 

@@ -218,9 +218,8 @@ def save_contract(con, scope, data, cid=None, by=""):
     if len(prior) != 4:
         raise Invalid("Avvalgi 4 yil summalarini kiriting.")
     prior = [as_int(v, config.ACADEMIC_YEARS[i]) for i, v in enumerate(prior)]
-    old_debt = as_int(data.get("old", 0), "Avvalgi yil boshlang‘ich qarzi")
-    if old_debt > sum(prior):
-        raise Invalid("Avvalgi qarz eski shartnomalar summasidan oshmasin.")
+    # manfiy = ortiqcha to'lov; «Davr boshiga qoldiq» (2022 gacha) qo'shilgani uchun eski yillar summasidan oshishi mumkin
+    old_debt = as_int(data.get("old", 0), "Avvalgi yil boshlang‘ich qarzi", minimum=-10**12)
     meta = {}
     for k in TEXT_META:
         # Importdan kelgan shartnomada raqam / ShG'H bo'lmasligi mumkin: majburiy emas

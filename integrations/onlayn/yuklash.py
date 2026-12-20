@@ -1,0 +1,283 @@
+"""HEMIS va Billing'dan eksportlarni avtomatik yuklab olish (OneID sessiyasi orqali).
+
+Parol saqlanmaydi. Dastur alohida Chrome oynasini (o'z profili bilan: web/data/brauzer) ochadi,
+siz unda OneID orqali HEMIS va Billing'ga o'zingiz kirasiz. Keyin dastur jadval bo'yicha
+eksport tugmasini bosib, faylni web/data/kiruvchi/ ga qo'yadi, sayt uni o'zi import qiladi.
+Sessiya tugasa, holat «qayta kirish kerak» bo'ladi: sayt Import sahifasida ko'rsatadi va
+bot.env dagi administratorlarga Telegram xabar yuboriladi. Oynada qayta kirsangiz, davom etadi.
+
+Buyruqlar (repo papkasidan):
+  python integrations/onlayn/yuklash.py            — doimiy ishlash (oyna ochiq turadi)
+  python integrations/onlayn/yuklash.py bir-marta  — hamma manbani hozir bir marta yuklash
+  python integrations/onlayn/yuklash.py bir-marta billing_tolov
+"""
+import hashlib
+import json
+import logging
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+LOGIN_WORDS = ("login", "signin", "sign-in", "auth", "oneid", "sso")
+log = logging.getLogger("onlayn")
+
+
+# ---------- sozlamalar ----------
+def data_dir() -> Path:
+    if os.environ.get("UNICONTRACT_DB"):
+        return Path(os.environ["UNICONTRACT_DB"]).parent
+    return ROOT / "web" / "data"
+
+
+def read_env(path: Path) -> dict:
+    out = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return out
+
+
+def load_config(path: Path = None) -> dict:
+    cfg = json.loads((path or HERE / "manbalar.json").read_text(encoding="utf-8"))
+    local = data_dir() / "onlayn_manbalar.json"   # kompyuterdagi o'zgartirishlar (git'ga tushmaydi)
+    if path is None and local.exists():
+        cfg.update(json.loads(local.read_text(encoding="utf-8")))
+    return cfg
+
+
+def year_start() -> int:
+    env = read_env(ROOT / "web" / ".env")
+    v = os.environ.get("UNICONTRACT_YEAR_START") or env.get("UNICONTRACT_YEAR_START")
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        now = datetime.now()
+        return now.year if now.month >= 8 else now.year - 1
+
+
+def build_url(template: str, cfg: dict, today: datetime = None) -> str:
+    today = today or datetime.now()
+    return template.format(org=cfg.get("org", ""), edu_year=cfg.get("edu_year", ""),
+                           dan=f"01.01.{year_start()}", bugun=today.strftime("%d.%m.%Y"))
+
+
+def is_login_url(url: str, expected_host: str) -> bool:
+    """Sahifa kirish oynasiga qaytib ketganmi (sessiya tugagan)."""
+    p = urllib.parse.urlparse(url)
+    if p.hostname and expected_host and p.hostname != expected_host:
+        return True
+    low = (p.path + "?" + p.query).lower()
+    return any(w in low for w in LOGIN_WORDS)
+
+
+# ---------- holat fayli (sayt shuni o'qiydi) ----------
+def status_path() -> Path:
+    return data_dir() / "onlayn_holat.json"
+
+
+def load_status() -> dict:
+    try:
+        return json.loads(status_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"sources": {}}
+
+
+def save_status(st: dict):
+    st["heartbeat"] = datetime.now().isoformat(timespec="seconds")
+    p = status_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def is_due(src: dict, st: dict, now: datetime, hours=(0, 24)) -> bool:
+    s = st.get("sources", {}).get(src["kalit"], {})
+    if not (hours[0] <= now.hour < hours[1]) and s.get("last_ok"):
+        return False   # ish vaqtidan tashqari (birinchi yuklash bundan mustasno)
+    last = s.get("last_try")
+    if not last:
+        return True
+    wait = src.get("har_daqiqa", 60)
+    if s.get("error") and not s.get("needs_login"):
+        wait = min(wait, 15)   # xato bo'lsa tezroq qayta urinadi
+    return now - datetime.fromisoformat(last) >= timedelta(minutes=wait)
+
+
+def file_name(src: dict, now: datetime) -> str:
+    # Nomidagi so'z sayt importida turini belgilaydi: «tolov», «shartnoma», «hemis» («billing» so'zi bo'lmasin: u DT-KT deb olinadi)
+    return f"{src['fayl']}_{now.strftime('%Y%m%d-%H%M')}.xlsx"
+
+
+def deliver(content: bytes, src: dict, st: dict, inbox: Path, now: datetime) -> str:
+    """Faylni kiruvchi papkaga qo'yadi; oldingisi bilan bir xil bo'lsa tashlamaydi."""
+    if not content.startswith(b"PK"):
+        raise ValueError("Yuklangan fayl Excel (.xlsx) emas")
+    digest = hashlib.sha256(content).hexdigest()
+    s = st.setdefault("sources", {}).setdefault(src["kalit"], {})
+    if s.get("sha") == digest:
+        return "o‘zgarmagan"
+    inbox.mkdir(parents=True, exist_ok=True)
+    tmp = inbox / f".{src['kalit']}.part"
+    tmp.write_bytes(content)
+    os.replace(tmp, inbox / file_name(src, now))
+    s["sha"] = digest
+    return "yangi fayl"
+
+
+def mark(st: dict, src: dict, now: datetime, *, ok=None, error=None, needs_login=False):
+    s = st.setdefault("sources", {}).setdefault(src["kalit"], {})
+    was_login = s.get("needs_login", False)
+    s.update(title=src["nomi"], last_try=now.isoformat(timespec="seconds"),
+             error=error, needs_login=needs_login)
+    if ok is not None:
+        s.update(last_ok=s["last_try"], result=ok)
+    return needs_login and not was_login   # yangi «qayta kirish kerak» holati
+
+
+# ---------- Telegram ogohlantirish ----------
+def notify(text: str):
+    env = read_env(ROOT / "bot" / ".env")
+    token = env.get("BOT_TOKEN")
+    ids = [x for x in env.get("ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()]
+    for chat in ids if token else []:
+        try:
+            data = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode()
+            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data, timeout=15)
+        except Exception as e:
+            log.warning("Telegram xabar yuborilmadi: %s", e)
+
+
+# ---------- brauzer ----------
+def open_browser(pw):
+    profile = data_dir() / "brauzer"
+    profile.mkdir(parents=True, exist_ok=True)
+    kw = dict(user_data_dir=str(profile), headless=False, accept_downloads=True,
+              viewport=None, args=["--start-maximized"])
+    try:
+        return pw.chromium.launch_persistent_context(channel="chrome", **kw)   # o'rnatilgan Chrome
+    except Exception:
+        return pw.chromium.launch_persistent_context(**kw)
+
+
+def _click_download(page, selectors, timeout_ms):
+    """Birinchi ko'rinadigan tugmani bosib, yuklashni kutadi. -> Download | None (bosildi, fayl yo'q) | False"""
+    for sel in selectors:
+        loc = page.locator(sel).first
+        try:
+            if not loc.is_visible(timeout=1500):
+                continue
+        except Exception:
+            continue
+        try:
+            with page.expect_download(timeout=timeout_ms) as dl:
+                loc.click()
+            return dl.value
+        except Exception:
+            return None   # bosildi, lekin fayl kelmadi — ikkinchi tugmani tekshiramiz
+    return False
+
+
+def fetch(ctx, src: dict, cfg: dict) -> bytes:
+    """Bitta manbadan .xlsx oladi. Sessiya tugagan bo'lsa PermissionError."""
+    url = build_url(src["url"], cfg)
+    host = urllib.parse.urlparse(url).hostname
+    if src.get("yuklash_url"):   # to'g'ridan-to'g'ri fayl manzili (sessiya cookie'lari bilan)
+        r = ctx.request.get(build_url(src["yuklash_url"], cfg), timeout=600_000)
+        if is_login_url(r.url, host):
+            raise PermissionError
+        if r.ok and r.body()[:2] == b"PK":
+            return r.body()
+    page = ctx.new_page()
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=120_000)
+        try:
+            page.wait_for_load_state("networkidle", timeout=60_000)
+        except Exception:
+            pass
+        if is_login_url(page.url, host):
+            raise PermissionError
+        dl = _click_download(page, src.get("tugma", []), 180_000)
+        if not dl:
+            dl = _click_download(page, src.get("ikkinchi_tugma", []), 600_000)
+        if not dl:
+            shot = data_dir() / "onlayn" / f"{src['kalit']}.png"
+            shot.parent.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(shot), full_page=False)
+            if is_login_url(page.url, host):
+                raise PermissionError
+            raise RuntimeError(f"Eksport tugmasi topilmadi yoki fayl kelmadi (rasm: {shot})")
+        path = dl.path()
+        return Path(path).read_bytes()
+    finally:
+        page.close()
+
+
+def run_source(ctx, src, cfg, st, inbox, now=None):
+    now = now or datetime.now()
+    try:
+        res = deliver(fetch(ctx, src, cfg), src, st, inbox, now)
+        mark(st, src, now, ok=res)
+        log.info("%s: %s", src["nomi"], res)
+    except PermissionError:
+        if mark(st, src, now, error="Sessiya tugagan: oynada qayta kiring", needs_login=True):
+            notify(f"UniContract: {src['nomi']} uchun sessiya tugadi. Sayt kompyuteridagi "
+                   f"«UniContract onlayn» oynasida OneID orqali qayta kiring.")
+        log.warning("%s: qayta kirish kerak", src["nomi"])
+    except Exception as e:
+        mark(st, src, now, error=str(e)[:300])
+        log.warning("%s: %s", src["nomi"], e)
+    save_status(st)
+
+
+def main(argv):
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
+                        handlers=[logging.StreamHandler(),
+                                  logging.FileHandler(data_dir() / "onlayn.log", encoding="utf-8")])
+    from playwright.sync_api import sync_playwright
+    cfg = load_config()
+    once = argv[:1] == ["bir-marta"]
+    only = set(argv[1:]) if once else set()
+    sources = [s for s in cfg["manbalar"] if not only or s["kalit"] in only]
+    inbox = Path(os.environ.get("UNICONTRACT_INBOX_DIR") or data_dir() / "kiruvchi")
+    st = load_status()
+    st["pid"] = os.getpid()
+    with sync_playwright() as pw:
+        ctx = open_browser(pw)
+        start = ctx.pages[0] if ctx.pages else ctx.new_page()
+        start.goto(build_url(sources[0]["url"], cfg), wait_until="domcontentloaded")
+        if once:
+            for src in sources:
+                run_source(ctx, src, cfg, st, inbox)
+                print(f"{src['nomi']}: {st['sources'][src['kalit']].get('result') or st['sources'][src['kalit']].get('error')}")
+            ctx.close()
+            return
+        print("Oyna ochildi. HEMIS va Billing'ga OneID orqali kiring; dastur jadval bo'yicha yuklab turadi.")
+        hours = tuple(cfg.get("ish_soatlari", [0, 24]))
+        while True:
+            now = datetime.now()
+            for src in sources:
+                if is_due(src, st, now, hours):
+                    run_source(ctx, src, cfg, st, inbox, now)
+            save_status(st)
+            try:
+                start.wait_for_timeout(60_000)
+            except Exception:   # oyna yopildi
+                log.info("Oyna yopildi, dastur to‘xtadi")
+                return
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

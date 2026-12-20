@@ -1,0 +1,36 @@
+{
+  "_izoh": "Qaysi sahifadan qaysi fayl olinadi. {org}, {edu_year}, {dan}, {bugun} o'rniga qiymatlar qo'yiladi. Har o'quv yili boshida edu_year (Billing'dagi eduYearId) ni yangilang.",
+  "org": "91",
+  "edu_year": "6",
+  "ish_soatlari": [8, 20],
+  "manbalar": [
+    {
+      "kalit": "billing_tolov",
+      "nomi": "Billing: to'lovlar",
+      "url": "https://billing.edu.uz/document/studentpayment?f_organizationId={org}&sortBy=id&fromDocDate={dan}&toDocDate={bugun}&orderType=desc&page=1&pageSize=20",
+      "fayl": "tolovlar_onlayn",
+      "har_daqiqa": 30,
+      "tugma": ["text=/^\\s*Eksport\\s*$/i", "[title*='ksport' i]", "[title*='xcel' i]", "[aria-label*='xcel' i]", "button:has(i[class*='excel' i])", "button:has(svg[class*='excel' i])"],
+      "ikkinchi_tugma": ["text=/xlsx|excel|yuklab olish|eksport/i"]
+    },
+    {
+      "kalit": "billing_shartnoma",
+      "nomi": "Billing: to'lov shartnomalari",
+      "url": "https://billing.edu.uz/document/contractinvoice?eduYearId={edu_year}&organizationId={org}&isPinfl=true&orderType=asc&page=1&pageSize=20",
+      "fayl": "shartnomalar_onlayn",
+      "har_daqiqa": 360,
+      "tugma": ["text=/^\\s*Eksport\\s*$/i", "[title*='ksport' i]"],
+      "ikkinchi_tugma": ["text=/xlsx|excel|yuklab olish|eksport/i"]
+    },
+    {
+      "kalit": "hemis_talaba",
+      "nomi": "HEMIS: talabalar ro'yxati",
+      "url": "https://hemis.urdu.uz/student/student-contingent",
+      "yuklash_url": "https://hemis.urdu.uz/student/student-contingent?download=1",
+      "fayl": "hemis_talabalar",
+      "har_daqiqa": 1440,
+      "tugma": ["text=/Export talaba/i"],
+      "ikkinchi_tugma": []
+    }
+  ]
+}

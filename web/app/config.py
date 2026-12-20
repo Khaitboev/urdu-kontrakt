@@ -36,6 +36,8 @@ PAYMENT_SOURCES = ["Bank", "Billing", "UzASBO", "Boshqa"]
 PAYMENT_KINDS = ["Kontrakt to‘lov", "Avvalgi yil qarzdorligi", "Boshqa"]
 PAYMENT_STATES = ["To‘g‘ri", "Noto‘g‘ri", "Tekshirilmagan"]
 PAYMENT_PERIODS = ["Joriy yil", "Avvalgi yil"]
+# Shu holatdagi to'lovlar hisob-kitobga qo'shilmaydi (Sheets'dagi qoida)
+PAYMENT_EXCLUDED = "Noto‘g‘ri"
 CHOICES = {
     "fund": ["Stipendiyasiz", "Stipendiyali"],
     "kind": ["Bazaviy shartnoma", "Tabaqalashtirilgan shartnoma"],

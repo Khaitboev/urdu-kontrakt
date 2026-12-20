@@ -8,7 +8,7 @@ import io
 import json
 import re
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from openpyxl import load_workbook
 
@@ -18,11 +18,41 @@ from .db import add_history, now_label
 from .records import CONTRACT_FIELDS, PAYMENT_FIELDS, STUDENT_FIELDS, diff
 
 
+CYR = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo", "ж": "j", "з": "z", "и": "i",
+    "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t",
+    "у": "u", "ф": "f", "х": "x", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh", "ъ": "", "ы": "i", "ь": "",
+    "э": "e", "ю": "yu", "я": "ya", "ў": "o", "қ": "q", "ғ": "g", "ҳ": "h",
+}
+
+
 def norm(s) -> str:
+    """Sarlavha va qiymatlarni solishtirish uchun: kichik harf, kirill → lotin, apostrof va nuqtasiz."""
     s = str(s or "").lower()
+    s = "".join(CYR.get(ch, ch) for ch in s)
     s = re.sub(r"[‘’`ʻʼ'´.]", "", s)
-    s = s.replace("ё", "е")
-    return re.sub(r"[^0-9a-zа-я%]+", " ", s).strip()
+    return re.sub(r"[^0-9a-z%]+", " ", s).strip()
+
+
+def _choice(v, choices, default):
+    """Qiymatni sozlamadagi ro'yxatga moslaydi: «Noto'g'ri» → «Noto‘g‘ri», «UzAsbo» → «UzASBO»."""
+    n = norm(v)
+    if not n:
+        return default
+    for c in choices:
+        if norm(c) == n:
+            return c
+    return None
+
+
+def _ident(v) -> str:
+    """HEMIS ID kabi identifikator: 341251101479.0 → 341251101479."""
+    if v in (None, ""):
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    s = str(v).strip()
+    return re.sub(r"^(\d+)\.0+$", r"\1", s)
 
 
 # Har bir maydon uchun mumkin bo'lgan sarlavhalar (norm() dan keyingi ko'rinishda solishtiriladi)
@@ -45,7 +75,7 @@ ALIASES = {
         "name": ["talaba fish", "toliq ismi", "fish"],
         "number": ["shartnoma raqami"],
         "date": ["shartnoma sanasi", "sana"],
-        "amount": ["shartnoma summasi", "yillik summa", "kontrakt summasi"],
+        "amount": ["shartnoma summasi", "yillik summa", "kontrakt summasi", norm(config.CURRENT_YEAR)],
         "due": ["tolanishi kerak bolgan summa"],
         "fund": ["shartnoma summasi turi"],
         "kind": ["shartnoma turi"],
@@ -73,10 +103,10 @@ ALIASES = {
         "name": ["talaba fish", "fish"],
         "date": ["sana", "tolov sanasi"],
         "amount": ["summa", "tolov summasi"],
-        "source": ["tolov tizimi"],
+        "source": ["tolov tizimi", "tulov tizimi"],
         "txn": ["tranzaksiya id", "tranzaksiya"],
         "purpose": ["tolov maqsadi"],
-        "fee": ["bank xizmati uchun olingan pul"],
+        "fee": ["bank xizmati uchun olingan pul", "bank xizmati uchun olgan pul", "bank hizmati uchun olgan pul"],
         "net": ["bankdan otgan pul"],
         "treasury": ["gazna id"],
         "treasury_date": ["gazna sanasi"],
@@ -151,14 +181,28 @@ def _money(v):
         raise ValueError(f"summa noto‘g‘ri: {v}")
 
 
+SHEETS_EPOCH = date(1899, 12, 30)
+
+
+def _serial(n):
+    """Excel / Google Sheets sana raqami (masalan, 46253 → 2026-08-21)."""
+    if 20000 <= n <= 80000:
+        return (SHEETS_EPOCH + timedelta(days=int(n))).isoformat()
+    raise ValueError(f"sana noto‘g‘ri: {n}")
+
+
 def _date(v):
     if v in (None, ""):
         return ""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return _serial(v)
     if isinstance(v, datetime):
         return v.strftime("%Y-%m-%d")
     if isinstance(v, date):
         return v.isoformat()
     s = str(v).strip()
+    if re.fullmatch(r"\d{5}(\.\d+)?", s):
+        return _serial(float(s))
     m = re.match(r"^(\d{1,2})[./](\d{1,2})[./](\d{4})", s)
     if m:
         return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
@@ -188,7 +232,7 @@ def _find_student(con, pinfl, hemis):
         if r:
             return r
     if hemis:
-        return con.execute("SELECT * FROM students WHERE hemis_id=?", (str(hemis),)).fetchone()
+        return con.execute("SELECT * FROM students WHERE hemis_id=?", (_ident(hemis),)).fetchone()
     return None
 
 
@@ -212,6 +256,8 @@ def run(con, scope, kind, content: bytes, by: str):
             handler(con, scope, row, mapping, label, res)
         except ValueError as e:
             res["skipped"].append(f"{n}-qator: {e}")
+    if kind in ("students", "payments"):
+        res["matched"] = match_pending(con, label)
     con.commit()
     wb.close()
     res["skipped"] = res["skipped"][:300]
@@ -237,7 +283,7 @@ def _upsert(con, table, entity, labels, old, d, label, res):
 
 
 def _student_for(con, scope, row, mapping):
-    pinfl, hemis = _pinfl(_val(row, mapping, "pinfl")), _val(row, mapping, "hemis_id")
+    pinfl, hemis = _pinfl(_val(row, mapping, "pinfl")), _ident(_val(row, mapping, "hemis_id"))
     st = _find_student(con, pinfl, hemis)
     if not st:
         who = _val(row, mapping, "name") or pinfl or hemis or "—"
@@ -248,7 +294,7 @@ def _student_for(con, scope, row, mapping):
 
 
 def _students(con, scope, row, mapping, label, res):
-    pinfl, hemis = _pinfl(_val(row, mapping, "pinfl")), str(_val(row, mapping, "hemis_id") or "")
+    pinfl, hemis = _pinfl(_val(row, mapping, "pinfl")), _ident(_val(row, mapping, "hemis_id"))
     name, faculty = _val(row, mapping, "name"), _val(row, mapping, "faculty")
     if not name or not faculty:
         raise ValueError("F.I.Sh. yoki fakultet bo‘sh")
@@ -268,13 +314,24 @@ def _contracts(con, scope, row, mapping, label, res):
     st = _student_for(con, scope, row, mapping)
     year = config.CURRENT_YEAR
     old = con.execute("SELECT * FROM contracts WHERE student_id=? AND year=?", (st["id"], year)).fetchone()
-    amount = _money(_val(row, mapping, "amount"))
+    raw = _val(row, mapping, "amount")
+    try:
+        amount = _money(raw)
+    except ValueError:
+        amount = 0
     if amount <= 0:
-        raise ValueError("shartnoma summasi bo‘sh")
-    d = {"amount": amount}
+        # «2026-2027» katagi bo'sh yoki matn: shartnoma «Summa aniqlanmagan» ro'yxatiga tushadi
+        if old and old["amount"] > 0:
+            raise ValueError(f"summa aniqlanmagan ({raw or 'bo‘sh'}), avvalgi summa {old['amount']} saqlandi")
+        amount = 0
+        d = {"amount": 0, "amount_note": str(raw if raw not in (None, "") else "bo‘sh katak")[:200]}
+        res["undetermined"] = res.get("undetermined", 0) + 1
+    else:
+        d = {"amount": amount, "amount_note": ""}
     for k in ("number", "fund", "kind", "state", "external", "agreement", "account", "note"):
         if k in mapping:
-            d[k] = str(_val(row, mapping, k) or "")
+            v = _ident(_val(row, mapping, k))
+            d[k] = (_choice(v, config.CHOICES[k], "") or v) if k in config.CHOICES else v
     if "date" in mapping:
         d["date"] = _date(_val(row, mapping, "date"))
     if "due" in mapping:
@@ -307,41 +364,75 @@ def _billing(con, scope, row, mapping, label, res):
 
 
 def _payments(con, scope, row, mapping, label, res):
-    st = _student_for(con, scope, row, mapping)
+    pinfl, hemis = _pinfl(_val(row, mapping, "pinfl")), _ident(_val(row, mapping, "hemis_id"))
+    st = _find_student(con, pinfl, hemis)
+    if st and not scope.can_write(st):
+        raise ValueError("bu fakultetga yozish ruxsati yo‘q")
     amount = _money(_val(row, mapping, "amount"))
-    if amount <= 0:
-        raise ValueError("summa bo‘sh yoki manfiy")
+    if amount == 0:
+        raise ValueError("summa bo‘sh")
     d = {"amount": amount, "date": _date(_val(row, mapping, "date"))}
     if not d["date"]:
         raise ValueError("sana bo‘sh")
-    src = str(_val(row, mapping, "source") or "Bank")
-    d["source"] = src if src in config.PAYMENT_SOURCES else "Boshqa"
-    txn = str(_val(row, mapping, "txn") or "")
+    d["source"] = _choice(_val(row, mapping, "source"), config.PAYMENT_SOURCES, "Bank") or "Boshqa"
+    txn = _ident(_val(row, mapping, "txn"))
     if not txn:
-        txn = f"IMP-{st['id']}-{d['date']}-{amount}"
+        txn = f"IMP-{st['id'] if st else (pinfl or hemis)}-{d['date']}-{amount}"
     d["txn"] = txn
-    period = str(_val(row, mapping, "period") or "Joriy yil")
-    d["period"] = period if period in config.PAYMENT_PERIODS else "Joriy yil"
+    d["period"] = _choice(_val(row, mapping, "period"), config.PAYMENT_PERIODS, "Joriy yil") or "Joriy yil"
     for k in ("purpose", "treasury", "note"):
         if k in mapping:
-            d[k] = str(_val(row, mapping, k) or "")
+            d[k] = _ident(_val(row, mapping, k))
     for k in ("fee", "net"):
         if k in mapping:
             v = _val(row, mapping, k)
             d[k] = "" if v in (None, "") else str(_money(v))
     if "treasury_date" in mapping:
         d["treasury_date"] = _date(_val(row, mapping, "treasury_date"))
-    kind = str(_val(row, mapping, "kind") or "")
-    d["kind"] = kind if kind in config.PAYMENT_KINDS else (
+    d["kind"] = _choice(_val(row, mapping, "kind"), config.PAYMENT_KINDS, None) or (
         config.PAYMENT_KINDS[1] if d["period"] == "Avvalgi yil" else config.PAYMENT_KINDS[0])
-    status = str(_val(row, mapping, "status") or "")
-    d["status"] = status if status in config.PAYMENT_STATES else "Tekshirilmagan"
+    d["status"] = _choice(_val(row, mapping, "status"), config.PAYMENT_STATES, None) or "Tekshirilmagan"
+    if not st:
+        if not (pinfl or hemis):
+            raise ValueError("JSHSHIR va HEMIS ID bo‘sh")
+        if not scope.can_import:
+            raise ValueError("talaba bazada topilmadi")
+        _queue_pending(con, pinfl, hemis, str(_val(row, mapping, "name") or ""), d, label, res)
+        return
     old = con.execute("SELECT * FROM payments WHERE source=? AND txn=?", (d["source"], txn)).fetchone()
     if old and old["student_id"] != st["id"]:
         raise ValueError(f"tranzaksiya {txn} boshqa talabaga yozilgan")
     if not old:
         d.update(student_id=st["id"], year=config.CURRENT_YEAR)
     _upsert(con, "payments", "p", PAYMENT_FIELDS, old, d, label, res)
+
+
+def _queue_pending(con, pinfl, hemis, name, d, label, res):
+    """Talabasi bazada yo'q to'lov «Kutilayotgan to'lovlar»ga yoziladi (manba + tranzaksiya bo'yicha bir marta)."""
+    con.execute(
+        "INSERT INTO pending_payments(pinfl, hemis_id, name, source, txn, data, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(source, txn) DO UPDATE SET pinfl=excluded.pinfl, hemis_id=excluded.hemis_id, name=excluded.name,"
+        " data=excluded.data",
+        (pinfl, hemis, name, d["source"], d["txn"], json.dumps(d, ensure_ascii=False), label, now_label()))
+    res["pending"] = res.get("pending", 0) + 1
+
+
+def match_pending(con, by: str) -> int:
+    """Kutilayotgan to'lovlarni bazadagi talabalarga bog'laydi. Bog'langanlar sonini qaytaradi."""
+    n = 0
+    for p in con.execute("SELECT * FROM pending_payments ORDER BY id").fetchall():
+        st = _find_student(con, p["pinfl"], p["hemis_id"])
+        if not st:
+            continue
+        d = json.loads(p["data"])
+        if not con.execute("SELECT 1 FROM payments WHERE source=? AND txn=?", (d["source"], d["txn"])).fetchone():
+            d.update(student_id=st["id"], year=config.CURRENT_YEAR)
+            cur = con.execute("INSERT INTO payments(" + ",".join(d) + ", created_by, created_at) VALUES ("
+                              + ",".join("?" * len(d)) + ",?,?)", (*d.values(), p["created_by"], p["created_at"]))
+            add_history(con, "p", cur.lastrowid, "Kutilayotgan ro‘yxatdan bog‘landi", by)
+            n += 1
+        con.execute("DELETE FROM pending_payments WHERE id=?", (p["id"],))
+    return n
 
 
 def _tutors(con, scope, row, mapping, label, res):
@@ -356,7 +447,7 @@ def _tutors(con, scope, row, mapping, label, res):
                           (username, name, hash_password(password), "tutor", now_label()))
         t = con.execute("SELECT * FROM users WHERE id=?", (cur.lastrowid,)).fetchone()
         res["credentials"].append({"full_name": name, "username": username, "password": password})
-    pinfl, hemis, grp = _pinfl(_val(row, mapping, "pinfl")), _val(row, mapping, "hemis_id"), _val(row, mapping, "grp")
+    pinfl, hemis, grp = _pinfl(_val(row, mapping, "pinfl")), _ident(_val(row, mapping, "hemis_id")), _val(row, mapping, "grp")
     if pinfl or hemis:
         st = _find_student(con, pinfl, hemis)
         targets = [st] if st else []

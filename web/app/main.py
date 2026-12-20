@@ -2,6 +2,7 @@
 
 Ishga tushirish:  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000   (web/ papkasidan)
 """
+import json
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -158,6 +159,7 @@ def data(u=Depends(current_user), con=Depends(get_con)):
         "paymentStates": config.PAYMENT_STATES, "modes": config.MODES, "levels": config.LEVELS,
         "students": [records.student_json(s, tutors) for s in students],
         "contracts": contracts, "payments": payments,
+        "pendingCount": con.execute("SELECT COUNT(*) FROM pending_payments").fetchone()[0] if scope.role["read"] == "all" else 0,
     }
 
 
@@ -210,7 +212,11 @@ async def _save(request, u, con, fn, rid=None):
 
 @app.post("/api/students")
 async def add_student(request: Request, u=Depends(current_user), con=Depends(get_con)):
-    return await _save(request, u, con, records.save_student)
+    res = await _save(request, u, con, records.save_student)
+    if isinstance(res, dict):
+        res["matched"] = importer.match_pending(con, actor(u))
+        con.commit()
+    return res
 
 
 @app.put("/api/students/{rid}")
@@ -236,6 +242,42 @@ async def add_payment(request: Request, u=Depends(current_user), con=Depends(get
 @app.put("/api/payments/{rid}")
 async def edit_payment(rid: int, request: Request, u=Depends(current_user), con=Depends(get_con)):
     return await _save(request, u, con, records.save_payment, rid)
+
+
+# ---------- kutilayotgan to'lovlar ----------
+
+def _pending_json(r):
+    d = json.loads(r["data"])
+    return {"id": str(r["id"]), "pin": r["pinfl"], "hemis": r["hemis_id"], "name": r["name"],
+            "amount": d.get("amount"), "date": d.get("date"), "source": r["source"], "transaction": r["txn"],
+            "purpose": d.get("purpose", ""), "period": d.get("period", ""), "createdBy": r["created_by"],
+            "createdAt": r["created_at"]}
+
+
+@app.get("/api/pending")
+def pending(u=Depends(current_user), con=Depends(get_con)):
+    # Talabasi noma'lum to'lov fakultetga bog'lanmagan: faqat hammasini ko'radigan rollar uchun
+    if Scope(u).role["read"] != "all":
+        return []
+    return [_pending_json(r) for r in con.execute("SELECT * FROM pending_payments ORDER BY id DESC")]
+
+
+@app.post("/api/pending/match")
+def pending_match(u=Depends(current_user), con=Depends(get_con)):
+    if not Scope(u).can_import:
+        return bad("Faqat administrator va bosh buxgalter uchun.", 403)
+    n = importer.match_pending(con, actor(u))
+    con.commit()
+    return {"matched": n}
+
+
+@app.delete("/api/pending/{pid}")
+def pending_delete(pid: int, u=Depends(current_user), con=Depends(get_con)):
+    if not Scope(u).can_import:
+        return bad("Faqat administrator va bosh buxgalter uchun.", 403)
+    con.execute("DELETE FROM pending_payments WHERE id=?", (pid,))
+    con.commit()
+    return {"ok": True}
 
 
 # ---------- import ----------

@@ -114,7 +114,26 @@ CREATE TABLE IF NOT EXISTS history (
     changes TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS ix_history_entity ON history(entity, entity_id);
+-- Bazada hali yo'q talabaning to'lovi: talaba qo'shilgach payments ga o'tkaziladi
+CREATE TABLE IF NOT EXISTS pending_payments (
+    id INTEGER PRIMARY KEY,
+    pinfl TEXT NOT NULL DEFAULT '',
+    hemis_id TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL,
+    txn TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    UNIQUE(source, txn)
+);
+CREATE INDEX IF NOT EXISTS ix_pending_pinfl ON pending_payments(pinfl);
 """
+
+# Mavjud bazaga qo'shilgan ustunlar: (jadval, ustun, ta'rif)
+MIGRATIONS = [
+    ("contracts", "amount_note", "TEXT NOT NULL DEFAULT ''"),
+]
 
 
 def db_path() -> Path:
@@ -134,6 +153,10 @@ def connect(path=None) -> sqlite3.Connection:
 def init(path=None):
     with closing(connect(path)) as con:
         con.executescript(SCHEMA)
+        for table, col, ddl in MIGRATIONS:
+            cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+            if col not in cols:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
         con.commit()
 
 

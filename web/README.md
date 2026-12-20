@@ -73,6 +73,12 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
    - Talabaning jami qarzi o‘tishdan oldin va keyin bir xil. Eski yil shartnoma va to‘lovlari o‘chirilmaydi.
 3. Buyruq `web/.env` dagi `UNICONTRACT_YEAR_START` va `bot/.env` dagi `ACADEMIC_YEAR` ni o‘zi yangilaydi. Keyin sayt va botni qayta ishga tushiring.
 
+## Billing eksportlari (billing.edu.uz)
+
+- «Тўлов шартномаси» (shartnomalar) fayli shartnomalar importi sifatida taniladi. Sana `12/17/2026` (oy/kun/yil) to‘g‘ri o‘qiladi. «Бекор килинди» holatidagi shartnoma o‘tkazilmaydi, summasi 0 bo‘lgan qo‘shimcha kelishuv asosiy shartnoma summasini o‘chirmaydi.
+- To‘lovlar fayli to‘lovlar importi sifatida taniladi. JSHSHIR «Талаба Ф.И.Ш» ustunining boshidan olinadi. «Тўлов харакати» = «Қайтарилган» bo‘lsa summa manfiy (qaytarish) yoziladi, «Ҳолати» = «Рад этилган» bo‘lsa to‘lov «Noto‘g‘ri» bo‘ladi. «Тасдиқланган» buxgalter tekshiruvini o‘zgartirmaydi. To‘lov tizimi: Munis yoki UzASBO.
+- Ikkala faylni `data/kiruvchi/` papkasiga tashlash yoki Import sahifasidan yuklash mumkin. Qayta yuklashda takror yozilmaydi.
+
 ## Avtomatik import papkasi
 
 Sayt ishlab turganda `web/data/kiruvchi/` papkasi har daqiqada tekshiriladi. HEMIS eksporti, shartnomalar, Billing DT-KT, to‘lovlar yoki tyutorlar Excel faylini shu papkaga tashlash kifoya.

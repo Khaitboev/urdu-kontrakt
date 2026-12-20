@@ -52,13 +52,15 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
 
 - Baza: `web/data/unicontract.db` (SQLite). Repozitoriyga qo‘shilmaydi. Muntazam `backup` qiling.
 - Sozlamalar: `web/.env` (namuna: `.env.example`) — o‘quv yili, universitet nomi, sessiya muddati.
-- Hisob-kitob qoidalari v0.9 maketidagi bilan bir xil: jami shartnoma = avvalgi 4 yil + joriy yil; jami to‘lov = avvalgi yillarda to‘langan + joriy va avvalgi yil to‘lovlari; Billing qoldig‘i = DT − KT + shartnoma + qaytarilgan − to‘langan (KT).
+- Hisob-kitob qoidalari bitta joyda — `app/calc.py` (brauzer uchun `static/calc.js`, ikkalasi `tests/calc_cases.json` bilan tekshiriladi). Qoida o‘zgarsa, avval shu misollarni yangilang. Qoidalar v0.9 maketidagi bilan bir xil: jami shartnoma = avvalgi 4 yil + joriy yil; jami to‘lov = avvalgi yillarda to‘langan + joriy va avvalgi yil to‘lovlari; Billing qoldig‘i = DT − KT + shartnoma + qaytarilgan − to‘langan (KT).
 
 ## Tuzilma
 
 ```
 web/
   app/main.py       API va sahifalar (FastAPI)
+  app/calc.py       yagona hisob-kitob yadrosi (qarz, to‘lov, 25/50/75/100 %) — sayt, PDF va bot shundan foydalanadi
+  app/static/calc.js  shu qoidalarning brauzerdagi nusxasi (tests/calc_cases.json bilan tekshiriladi)
   app/records.py    talaba / shartnoma / to‘lov: tekshiruv, saqlash, tarix
   app/importer.py   Excel import
   app/roles.py      rollar va ruxsat doirasi

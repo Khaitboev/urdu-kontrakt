@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bot"))
 sys.path.insert(0, str(ROOT / "web"))
 
+from app import calc  # noqa: E402
 from app import db as site_db  # noqa: E402
 
 import jamlanma  # noqa: E402
@@ -37,16 +38,17 @@ def make_site(path):
                                             json.dumps([0, 0, 3_000_000, 4_000_000]), 1_000_000, 5_000_000))
     con.execute("INSERT INTO contracts(student_id,year,amount) VALUES(?,?,?)", (ids[B], y, 8_000_000))
     con.execute("INSERT INTO contracts(student_id,year,amount) VALUES(?,?,?)", (ids[C], y, 6_000_000))
-    pays = [(A, 4_000_000, "2026-10-01", "Bank", "T1", "Kontrakt to‘lov", "To‘g‘ri"),
-            (A, 500_000, "2026-10-02", "Bank", "T2", "Avvalgi yil qarzdorligi", "Tekshirilmagan"),
-            (A, 9_999_999, "2026-10-03", "Bank", "T3", "Kontrakt to‘lov", "Noto‘g‘ri"),
-            (A, 2_000_000, "2026-10-04", "Billing", "T4", "Kredit", "To‘g‘ri"),
-            (A, -200_000, "2026-10-05", "Bank", "T5", "Kontrakt to‘lov", "To‘g‘ri"),
-            (B, 8_000_000, "2026-11-01", "UzASBO", "T6", "Kontrakt to‘lov", "To‘g‘ri"),
-            (B, 300_000, "2026-11-02", "Boshqa", "T7", "Boshqa", "To‘g‘ri")]
-    for pin, amount, date, src, txn, kind, status in pays:
-        con.execute("INSERT INTO payments(student_id,year,amount,date,source,txn,kind,status) VALUES(?,?,?,?,?,?,?,?)",
-                    (ids[pin], y, amount, date, src, txn, kind, status))
+    J, O = "Joriy yil", "Avvalgi yil"
+    pays = [(A, 4_000_000, "2026-10-01", "Bank", "T1", "Kontrakt to‘lov", "To‘g‘ri", J),
+            (A, 500_000, "2026-10-02", "Bank", "T2", "Avvalgi yil qarzdorligi", "Tekshirilmagan", O),
+            (A, 9_999_999, "2026-10-03", "Bank", "T3", "Kontrakt to‘lov", "Noto‘g‘ri", J),
+            (A, 2_000_000, "2026-10-04", "Billing", "T4", "Kredit", "To‘g‘ri", J),
+            (A, -200_000, "2026-10-05", "Bank", "T5", "Kontrakt to‘lov", "To‘g‘ri", J),
+            (B, 8_000_000, "2026-11-01", "UzASBO", "T6", "Kontrakt to‘lov", "To‘g‘ri", J),
+            (B, 300_000, "2026-11-02", "Boshqa", "T7", "Boshqa", "To‘g‘ri", J)]
+    for pin, amount, date, src, txn, kind, status, period in pays:
+        con.execute("INSERT INTO payments(student_id,year,amount,date,source,txn,kind,status,period) "
+                    "VALUES(?,?,?,?,?,?,?,?,?)", (ids[pin], y, amount, date, src, txn, kind, status, period))
     con.commit()
     con.close()
     return ids
@@ -77,7 +79,15 @@ def test_sync_from_site(env):
     assert set(rows) == {A, B, C}
     # A: jami qarz = 1 mln (avvalgi) + 10 mln − 4 mln − 0,5 mln + 0,2 mln (qaytarish) = 6,7 mln
     assert rows[A]["total_debt"] == 6_700_000
-    assert rows[A]["contract"] == 10_000_000 and rows[A]["prior"] == 0 and rows[A]["debt"] == 6_700_000
+    # joriy yil — saytdagidek (web/app/calc.py): to'langan 3,8 mln, joriy qoldiq 6,2 mln, avvalgi yil qoldig'i 0,5 mln
+    assert (rows[A]["contract"], rows[A]["paid"], rows[A]["debt"], rows[A]["prior"]) == \
+        (10_000_000, 3_800_000, 6_200_000, 500_000)
+    con = sqlite3.connect(site)
+    con.row_factory = sqlite3.Row
+    sid = con.execute("SELECT id FROM students WHERE pinfl=?", (A,)).fetchone()[0]
+    _, _, fig = calc.student_figures(con, sid, "2026–2027")
+    assert (fig["curPaid"], fig["balance"], fig["oldBalance"], fig["signedDebt"]) == \
+        (rows[A]["paid"], rows[A]["debt"], rows[A]["prior"], rows[A]["total_debt"])
     # B: to'liq to'langan, «Boshqa» kontraktga qo'shilmaydi
     assert rows[B]["total_debt"] == 0 and rows[B]["paid"] == 8_000_000
     sa = bot.one("SELECT * FROM students WHERE jshshir=?", (A,))
@@ -116,7 +126,7 @@ def test_percent_lists_from_db(env):
     rows = jamlanma.rows_from_db(bot, "2026-2027")
     assert len(rows) == 2  # C akademik ta'tilda — hisobga olinmaydi
     a = next(r for r in rows if r["paid"] < r["contract"])
-    assert a["faculty"] == "Tarix va huquq fakulteti" and a["need25"] == 0 and a["need50"] == 1_700_000
+    assert a["faculty"] == "Tarix va huquq fakulteti" and a["need25"] == 0 and a["need50"] == 1_200_000
     agg = jamlanma.aggregate(rows, "faculty", 100)["JAMI"]
     assert agg["n"] == 2 and agg["debtors"] == 1
 

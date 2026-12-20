@@ -1,6 +1,5 @@
 """Hujjatlar: Excel (.xlsx) hisobot va talaba uchun PDF ma'lumotnoma."""
 import io
-import json
 import re
 from pathlib import Path
 
@@ -8,12 +7,11 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from . import config, db
+from . import calc, config, db
 
 REPO = Path(__file__).resolve().parent.parent.parent
 FONT_DIRS = [Path(__file__).resolve().parent / "static" / "fonts", REPO / "bot" / "fonts"]
 LOGO = REPO / "bot" / "logo" / "emblem_green.png"
-NOT_COUNTED_KINDS = set(config.PAYMENT_KINDS_NOT_CONTRACT)
 
 
 # ---------- Excel ----------
@@ -75,21 +73,13 @@ def _fonts():
 def figures(con, sid: int) -> dict:
     """Sayt hisob-kitobi bilan bir xil (app.js: totalContract, totalPaid, signedDebt)."""
     year = config.CURRENT_YEAR
-    c = con.execute("SELECT * FROM contracts WHERE student_id=? AND year=?", (sid, year)).fetchone()
+    c, sums, g = calc.student_figures(con, sid, year)
     pays = con.execute("SELECT * FROM payments WHERE student_id=? AND year=? ORDER BY date, id", (sid, year)).fetchall()
-    ok = [p for p in pays if p["status"] != config.PAYMENT_EXCLUDED]
-    contract_pays = [p for p in ok if p["kind"] not in NOT_COUNTED_KINDS]
-    cur = sum(p["amount"] for p in contract_pays if p["period"] != "Avvalgi yil")
-    old = sum(p["amount"] for p in contract_pays if p["period"] == "Avvalgi yil")
-    credit_paid = sum(p["amount"] for p in ok if p["kind"] == "Kredit")
-    f = {"year": year, "contract": c, "payments": pays, "cur_paid": cur, "old_paid": old, "credit_paid": credit_paid}
-    if c:
-        prior = json.loads(c["prior_years"])
-        f["prior"] = prior
-        f["total"] = sum(prior) + c["amount"]
-        f["paid_total"] = sum(prior) - c["old"] + cur + old
-        f["debt"] = f["total"] - f["paid_total"]
-        f["cur_left"] = max(0, c["amount"] - cur)
+    f = {"year": year, "contract": c, "payments": pays, "cur_paid": sums["cur"], "old_paid": sums["old"],
+         "credit_paid": sums["credit"]}
+    if g:
+        f.update(prior=g["prior"], total=g["totalContract"], paid_total=g["totalPaid"], debt=g["signedDebt"],
+                 cur_left=g["balance"])
     return f
 
 
@@ -192,7 +182,7 @@ def statement_pdf(con, sid: int, by: str) -> bytes:
     else:
         data = [[Paragraph(h, p_head) for h in ("№", "Sana", "Summa, so‘m", "Tizim, shakl", "Holat", "To‘lov maqsadi")]]
         for n, p in enumerate(pays, 1):
-            note = " (hisobga olinmagan)" if p["status"] == config.PAYMENT_EXCLUDED or p["kind"] in NOT_COUNTED_KINDS else ""
+            note = "" if calc.is_counted(p) else " (hisobga olinmagan)"
             data.append([str(n), dmy(p["date"]), fmt(p["amount"]), Paragraph(esc(f"{p['source']}, {p['kind']}"), p_c),
                          Paragraph(esc(p["status"] + note), p_c), Paragraph(esc(p["purpose"] or "—"), p_c)])
         data.append(["", Paragraph("<b>Jami</b>", p_c), fmt(f["cur_paid"] + f["old_paid"]),

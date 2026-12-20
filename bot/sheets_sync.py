@@ -472,16 +472,19 @@ def apply_sync(db, faculties, contracts_map, now=None, title="Google Sheets sinx
                 tutor = s["tutor"] if s["tutor"] and tutors.get(s["tutor"]) == fid else None
                 conn.execute(
                     "INSERT INTO students(jshshir,full_name,faculty_id,group_name,course,tutor_jshshir,hemis_id,status,"
-                    "edu_form,credit_contract,credit_paid,sheet_debt,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'sheets') "
+                    "edu_form,credit_contract,credit_paid,sheet_debt,site_paid,site_debt,site_prior,source) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'sheets') "
                     "ON CONFLICT(jshshir) DO UPDATE SET full_name=excluded.full_name, faculty_id=excluded.faculty_id, "
                     "group_name=excluded.group_name, course=excluded.course, "
                     "tutor_jshshir=CASE WHEN excluded.tutor_jshshir IS NOT NULL THEN excluded.tutor_jshshir "
                     "  WHEN students.faculty_id=excluded.faculty_id THEN students.tutor_jshshir END, "
                     "hemis_id=excluded.hemis_id, status=excluded.status, edu_form=excluded.edu_form, "
                     "credit_contract=excluded.credit_contract, credit_paid=excluded.credit_paid, "
-                    "sheet_debt=excluded.sheet_debt, source='sheets'",
+                    "sheet_debt=excluded.sheet_debt, site_paid=excluded.site_paid, site_debt=excluded.site_debt, "
+                    "site_prior=excluded.site_prior, source='sheets'",
                     (s["jshshir"], s["name"], fid, s["group"], s["course"], tutor, s["hemis_id"], s["status"],
-                     s["edu_form"], s["credit_contract"], s["credit_paid"], s["sheet_debt"]))
+                     s["edu_form"], s["credit_contract"], s["credit_paid"], s["sheet_debt"],
+                     *(s.get("site") or (None, None, None))))
                 for year, amount in s["years"].items():
                     if not amount:
                         continue

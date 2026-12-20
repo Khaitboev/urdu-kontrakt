@@ -57,9 +57,10 @@ def figures(db, j):
     diff = total - paid
     y = config.ACADEMIC_YEAR
     cur = sum(c["amount"] for c in cs if c["academic_year"] == y)
-    left = min(max(diff, 0), cur)
+    from db import year_split
+    cur_paid, left, prior = year_split(s, cur, diff)
     return {"student": s, "contracts": cs, "total": total, "paid": paid, "diff": diff,
-            "year": y, "cur": cur, "cur_paid": cur - left, "cur_left": left, "prior": max(diff - cur, 0),
+            "year": y, "cur": cur, "cur_paid": cur_paid, "cur_left": left, "prior": prior,
             "credit_c": (s or {}).get("credit_contract") or 0, "credit_p": (s or {}).get("credit_paid") or 0}
 
 

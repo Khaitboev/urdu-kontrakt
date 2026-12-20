@@ -297,14 +297,15 @@ def balances_text_total(db, j, compact=False):
              f"🟢 Ortiqcha to'lov: <b>{money(-diff)}</b>" if diff < -0.5 else "✅ Kontrakt to'liq to'langan")
     y = config.ACADEMIC_YEAR
     cur = sum(c["amount"] for c in cs if c["academic_year"] == y)
-    if cur > 0:  # joriy o'quv yili: to'lovlar avval o'tgan yillar qarzini yopadi
-        left = min(max(diff, 0), cur)
+    if cur > 0:  # joriy o'quv yili (sayt rejimida — saytdagi hisob bilan bir xil)
+        from db import year_split
+        cur_paid, left, prior = year_split(s, cur, diff)
         lines += [f"\n🗓 <b>{esc(y)} o'quv yili</b>",
                   f"   Shartnoma: {money(cur)}",
-                  f"   To'langan: {money(cur - left)} ({pct(cur - left, cur)})",
+                  f"   To'langan: {money(cur_paid)} ({pct(cur_paid, cur)})",
                   (f"   🔴 Qolgan qarz: <b>{money(left)}</b>" if left > 0.5 else "   ✅ To'liq to'langan")]
-        if diff - cur > 0.5:
-            lines.append(f"   📚 O'tgan yillar qarzi: {money(diff - cur)}")
+        if prior > 0.5:
+            lines.append(f"   📚 O'tgan yillar qarzi: {money(prior)}")
     if compact:
         return "\n".join(lines)
     lines += [f"\n<b>Jami shartnoma (barcha yillar):</b> {money(total)}",

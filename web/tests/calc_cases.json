@@ -1,0 +1,45 @@
+{
+  "_izoh": "app/calc.py va static/calc.js uchun umumiy misollar. Qoida o'zgarsa — avval shu yerda kutilgan natijani yangilang.",
+  "payments": [
+    {"name": "noto'g'ri, kredit, boshqa, qaytarish va avvalgi yil",
+     "items": [
+       {"amount": 4000000, "status": "To‘g‘ri", "kind": "Kontrakt to‘lov", "period": "Joriy yil"},
+       {"amount": 500000, "status": "Tekshirilmagan", "kind": "Avvalgi yil qarzdorligi", "period": "Avvalgi yil"},
+       {"amount": 9999999, "status": "Noto‘g‘ri", "kind": "Kontrakt to‘lov", "period": "Joriy yil"},
+       {"amount": 2000000, "status": "To‘g‘ri", "kind": "Kredit", "period": "Joriy yil"},
+       {"amount": 777, "status": "Noto‘g‘ri", "kind": "Kredit", "period": "Joriy yil"},
+       {"amount": 300000, "status": "To‘g‘ri", "kind": "Boshqa", "period": "Joriy yil"},
+       {"amount": -200000, "status": "To‘g‘ri", "kind": "Kontrakt to‘lov", "period": "Joriy yil"}],
+     "expect": {"cur": 3800000, "old": 500000, "credit": 2000000}}
+  ],
+  "contracts": [
+    {"name": "eski qarz bor, qisman to'lagan",
+     "contract": {"amount": 10000000, "priorYears": [0, 0, 3000000, 4000000], "old": 1000000}, "cur": 3800000, "old": 500000,
+     "expect": {"totalContract": 17000000, "openingPaid": 6000000, "totalPaid": 10300000, "signedDebt": 6700000,
+                "state": "Qarzdor", "balance": 6200000, "oldBalance": 500000, "over": 0,
+                "milestones": {"25": 0, "50": 1200000, "75": 3700000, "100": 6200000}}},
+    {"name": "to'liq to'langan",
+     "contract": {"amount": 8000000, "priorYears": [0, 0, 0, 0], "old": 0}, "cur": 8000000, "old": 0,
+     "expect": {"totalContract": 8000000, "totalPaid": 8000000, "signedDebt": 0, "state": "To‘liq to‘langan",
+                "balance": 0, "oldBalance": 0, "over": 0, "milestones": {"25": 0, "50": 0, "75": 0, "100": 0}}},
+    {"name": "ortiqcha to'lov",
+     "contract": {"amount": 8000000, "priorYears": [0, 0, 0, 7000000], "old": 0}, "cur": 8500000, "old": 0,
+     "expect": {"signedDebt": -500000, "state": "Haqdor", "balance": 0, "over": 500000}},
+    {"name": "davr boshi qoldig'i: manfiy avvalgi qarz (ortiqcha to'langan)",
+     "contract": {"amount": 9000000, "priorYears": [0, 0, 0, 8000000], "old": -400000}, "cur": 0, "old": 0,
+     "expect": {"openingPaid": 8400000, "signedDebt": 8600000, "oldBalance": 0, "balance": 9000000,
+                "milestones": {"25": 2250000, "50": 4500000, "75": 6750000, "100": 9000000}}},
+    {"name": "toq summa: foiz yuqoriga yaxlitlanadi",
+     "contract": {"amount": 8954001, "priorYears": [0, 0, 0, 0], "old": 0}, "cur": 2238000, "old": 0,
+     "expect": {"milestones": {"25": 501, "50": 2239001, "75": 4477501, "100": 6716001}}},
+    {"name": "summa aniqlanmagan",
+     "contract": {"amount": 0, "priorYears": [0, 0, 0, 0], "old": 0}, "cur": 100000, "old": 0,
+     "expect": {"signedDebt": -100000, "percent": 0, "over": 100000}}
+  ],
+  "billing": [
+    {"contract": {"dt": 1000000, "kt": 0, "reference": 9000000, "refund": 0, "credit": 4000000},
+     "expect": {"debt": 6000000, "dt3": 6000000, "kt3": 0}},
+    {"contract": {"dt": 0, "kt": 500000, "reference": 0, "refund": 0, "credit": 0},
+     "expect": {"debt": -500000, "dt3": 0, "kt3": 500000, "percent": 0}}
+  ]
+}

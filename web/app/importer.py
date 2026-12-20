@@ -106,8 +106,9 @@ ALIASES = {
         "pinfl": ["jshshir", "talaba jshshiri", "pinfl"],
         "hemis_id": ["hemis id"],
         "name": ["talaba fish", "fish"],
-        "date": ["sana", "tolov sanasi"],
+        "date": ["sana", "tolov sanasi", "hujjat sanasi"],
         "amount": ["summa", "tolov summasi"],
+        "action": ["tolov xarakati", "tolov harakati"],
         "source": ["tolov tizimi", "tulov tizimi"],
         "txn": ["tranzaksiya id", "tranzaksiya"],
         "purpose": ["tolov maqsadi"],
@@ -116,7 +117,7 @@ ALIASES = {
         "treasury": ["gazna id"],
         "treasury_date": ["gazna sanasi"],
         "kind": ["tolov shakli"],
-        "status": ["holat"],
+        "status": ["holat", "holati"],
         "note": ["izoh"],
         "period": ["hisob davri"],
     },
@@ -158,7 +159,8 @@ def _find_header(ws, kind):
                     mapping[field] = i
                     break
         if all(f in mapping for f in REQUIRED[kind]) and len(mapping) >= max(2, len(REQUIRED[kind])):
-            if kind != "tutors" and not ({"pinfl", "hemis_id"} & mapping.keys()) and kind != "students":
+            if kind not in ("tutors", "students") and not ({"pinfl", "hemis_id"} & mapping.keys()) \
+                    and not (kind == "payments" and "name" in mapping):
                 continue
             return r_idx, mapping
     need = ", ".join(aliases[f][0] for f in REQUIRED[kind]) or "JSHSHIR"
@@ -208,9 +210,18 @@ def _date(v):
     s = str(v).strip()
     if re.fullmatch(r"\d{5}(\.\d+)?", s):
         return _serial(float(s))
-    m = re.match(r"^(\d{1,2})[./](\d{1,2})[./](\d{4})", s)
+    m = re.match(r"^(\d{1,2})([./])(\d{1,2})[./](\d{4})", s)
     if m:
-        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+        a, b, y = int(m.group(1)), int(m.group(3)), int(m.group(4))
+        # «17.12.2026» — kun.oy.yil; «12/17/2026» (Billing, Sheets en-US) — oy/kun/yil
+        d, mo = (b, a) if m.group(2) == "/" and a <= 12 else (a, b)
+        try:
+            return date(y, mo, d).isoformat()
+        except ValueError:
+            try:
+                return date(y, d, mo).isoformat()
+            except ValueError:
+                raise ValueError(f"sana noto‘g‘ri: {v}")
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
     if m:
         return m.group(0)
@@ -338,6 +349,8 @@ def _students(con, scope, row, mapping, label, res):
 
 
 def _contracts(con, scope, row, mapping, label, res):
+    if norm(_val(row, mapping, "state")).startswith("bekor"):
+        raise ValueError("bekor qilingan shartnoma — o‘tkazilmadi")
     st = _student_for(con, scope, row, mapping)
     year = config.CURRENT_YEAR
     old = con.execute("SELECT * FROM contracts WHERE student_id=? AND year=?", (st["id"], year)).fetchone()
@@ -405,14 +418,25 @@ def _billing(con, scope, row, mapping, label, res):
     _upsert(con, "contracts", "c", CONTRACT_FIELDS, old, d, label, res)
 
 
+def _pin_from_name(v):
+    """Billing to'lovlar eksporti: «31412977100032 QO‘SHAYEV AZAMAT …» -> (JSHSHIR, F.I.Sh.)"""
+    m = re.match(r"^\s*(\d{14})\b\s*(.*)$", str(v or ""))
+    return (m.group(1), m.group(2).strip()) if m else ("", str(v or "").strip())
+
+
 def _payments(con, scope, row, mapping, label, res):
     pinfl, hemis = _pinfl(_val(row, mapping, "pinfl")), _ident(_val(row, mapping, "hemis_id"))
+    name = _val(row, mapping, "name")
+    if not pinfl and not hemis:
+        pinfl, name = _pin_from_name(name)
     st = _find_student(con, pinfl, hemis)
     if st and not scope.can_write(st):
         raise ValueError("bu fakultetga yozish ruxsati yo‘q")
     amount = _money(_val(row, mapping, "amount"))
     if amount == 0:
         raise ValueError("summa bo‘sh")
+    if norm(_val(row, mapping, "action")).startswith("qaytarilgan"):
+        amount = -abs(amount)  # Billing «Тўлов харакати» = «Қайтарилган»: talabaga qaytarilgan pul
     d = {"amount": amount, "date": _date(_val(row, mapping, "date"))}
     if not d["date"]:
         raise ValueError("sana bo‘sh")
@@ -430,22 +454,41 @@ def _payments(con, scope, row, mapping, label, res):
             v = _val(row, mapping, k)
             d[k] = "" if v in (None, "") else str(_money(v))
     if "treasury_date" in mapping:
-        d["treasury_date"] = _date(_val(row, mapping, "treasury_date"))
+        try:
+            d["treasury_date"] = _date(_val(row, mapping, "treasury_date"))
+        except ValueError:
+            d["treasury_date"] = ""  # Billing'da «-» — g'aznaga hali o'tmagan
     d["kind"] = _payment_kind(_val(row, mapping, "kind"), d["period"])
-    d["status"] = _choice(_val(row, mapping, "status"), config.PAYMENT_STATES, None) or "Tekshirilmagan"
+    status = _payment_status(_val(row, mapping, "status"))
+    if status:
+        d["status"] = status
     if not st:
         if not (pinfl or hemis):
             raise ValueError("JSHSHIR va HEMIS ID bo‘sh")
         if not scope.can_import:
             raise ValueError("talaba bazada topilmadi")
-        _queue_pending(con, pinfl, hemis, str(_val(row, mapping, "name") or ""), d, label, res)
+        _queue_pending(con, pinfl, hemis, str(name or ""), {"status": "Tekshirilmagan", **d}, label, res)
         return
     old = con.execute("SELECT * FROM payments WHERE source=? AND txn=?", (d["source"], txn)).fetchone()
+    if not old:
+        d.setdefault("status", "Tekshirilmagan")
     if old and old["student_id"] != st["id"]:
         raise ValueError(f"tranzaksiya {txn} boshqa talabaga yozilgan")
     if not old:
         d.update(student_id=st["id"], year=config.CURRENT_YEAR)
     _upsert(con, "payments", "p", PAYMENT_FIELDS, old, d, label, res)
+
+
+def _payment_status(v):
+    """Holat: sayt qiymatlari (To‘g‘ri / Noto‘g‘ri / Tekshirilmagan) yoki Billing «Ҳолати».
+    Billing «Рад этилган» -> «Noto‘g‘ri»; «Тасдиқланган» va bo'sh -> None (buxgalter tekshiruvi o'zgartirilmaydi)."""
+    exact = _choice(v, config.PAYMENT_STATES, None)
+    if exact:
+        return exact
+    n = norm(v)
+    if n.startswith(("rad etil", "bekor")):
+        return config.PAYMENT_EXCLUDED
+    return None
 
 
 def _payment_kind(v, period):

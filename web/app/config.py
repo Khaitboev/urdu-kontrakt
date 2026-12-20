@@ -32,7 +32,7 @@ CURRENT_YEAR = year_label(YEAR_START)
 # Hisob-kitob jadvalidagi 4 ta avvalgi o'quv yili + joriy yil
 ACADEMIC_YEARS = [year_label(YEAR_START - 4 + i) for i in range(5)]
 
-PAYMENT_SOURCES = ["Bank", "Billing", "UzASBO", "Boshqa"]
+PAYMENT_SOURCES = ["Bank", "Billing", "UzASBO", "Munis", "Boshqa"]
 PAYMENT_KINDS = ["Kontrakt to‘lov", "Avvalgi yil qarzdorligi", "Kredit", "Boshqa"]
 # Kontrakt qarzdorligiga qo'shilmaydigan to'lov shakllari (Sheets «Jami» formulasidagidek):
 # ta'lim krediti alohida hisobda yuritiladi, «Boshqa» — kontraktga aloqasiz tushum

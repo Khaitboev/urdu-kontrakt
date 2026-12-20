@@ -54,7 +54,7 @@ def contract_json(r):
         "external": r["external"], "agreement": r["agreement"], "dt": r["dt"], "kt": r["kt"],
         "reference": r["reference"], "refund": r["refund"], "credit": r["credit"], "oldCredit": r["old_credit"],
         "billingDebt": r["billing_debt"], "refPaid": r["ref_paid"], "note": r["note"], "amountNote": r["amount_note"],
-        "creditContract": r["credit_contract"],
+        "creditContract": r["credit_contract"], "opening": r["opening_applied"],
         "createdBy": r["created_by"], "createdAt": r["created_at"],
         "updatedBy": r["updated_by"], "updatedAt": r["updated_at"],
     }

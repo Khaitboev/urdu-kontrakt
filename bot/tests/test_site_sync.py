@@ -135,3 +135,21 @@ def test_missing_site_db(tmp_path):
     bot = DB(str(tmp_path / "k.db"))
     with pytest.raises(FileNotFoundError):
         site_sync.sync_once(bot, path=str(tmp_path / "yoq.db"), year_start=2026)
+
+
+def test_opening_balance_not_a_payment(env):
+    site, bot, _ = env
+    con = sqlite3.connect(site)
+    con.execute("UPDATE contracts SET old=old-400000, opening_applied=-400000 WHERE student_id="
+                "(SELECT id FROM students WHERE pinfl=?)", (A,))
+    con.commit()
+    con.close()
+    report, _ = site_sync.sync_once(bot, path=site, year_start=2026)
+    assert "farq qiladi" not in report, report
+    rows = {r["jshshir"]: r for r in bot.scope_rows("all", None, "2026-2027")}
+    assert rows[A]["total_debt"] == 6_300_000  # 6,7 mln − 0,4 mln davr boshi
+    c = bot.one("SELECT amount FROM contracts WHERE jshshir=? AND academic_year='Davr boshi'", (A,))
+    assert c["amount"] == -400000
+    # to'lovlar yig'indisiga qo'shilmaydi: avvalgi yillar yozuvi o'zgarmaydi (7 mln − 1 mln)
+    p = bot.one("SELECT amount FROM payments WHERE jshshir=? AND doc_number=?", (A, site_sync.OPENING_TX))
+    assert p["amount"] == 6_000_000

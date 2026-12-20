@@ -117,7 +117,6 @@ def read_site(con, year_start):
             except (ValueError, TypeError):
                 pass
         amount = _int(c["amount"]) if c is not None else 0
-        old = _int(c["old"]) if c is not None else 0
         keys = c.keys() if c is not None else []
         credit_contract = _int(c["credit_contract"]) if "credit_contract" in keys else 0
 
@@ -134,7 +133,11 @@ def read_site(con, year_start):
                 "jshshir": pin, "date": p["date"], "amount": p["amount"], "kind": kind,
                 "system": p["source"], "tx": f"{p['source']}:{p['txn']}",
                 "purpose": p["purpose"] or "", "contract_no": c["number"] if c is not None else ""})
-        opening = sum(prior) - old
+        # avvalgi yillarda to'langan (davr boshi qoldig'isiz) — bitta yozuv; davr boshi qoldig'i (2022 gacha)
+        # Sheets'dagidek to'lov emas: alohida «Davr boshi» summasi (manfiy bo'lsa qarzni kamaytiradi)
+        opening = fig["openingPaid"] if fig else 0
+        if fig and fig["opening"]:
+            years["Davr boshi"] = fig["opening"]
         if opening:
             fd.payments.append({
                 "jshshir": pin, "date": f"{year_start}-08-31", "amount": opening, "kind": "kontrakt",

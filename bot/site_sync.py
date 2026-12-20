@@ -21,14 +21,20 @@ import logging
 import os
 import re
 import sqlite3
+import sys
 from pathlib import Path
 
 import config
 from sheets_sync import FacultyData, apply_sync
 
+# Sayt kodi repozitoriyning web/ papkasida: hisob qoidalari undan olinadi (bitta joyda)
+_WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+if _WEB not in sys.path:
+    sys.path.insert(0, _WEB)
+from app import calc  # noqa: E402
+
 log = logging.getLogger(__name__)
 
-EXCLUDED = "noto‘g‘ri"
 OPENING_TX = "sayt-avvalgi-yillar"
 ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -117,15 +123,13 @@ def read_site(con, year_start):
 
         years = dict(zip(prior_years, prior))
         years[bot_year] = amount
-        kontrakt = credit_paid = 0
+        # Hisob — saytning yagona yadrosi (web/app/calc.py): bot ham saytdagi raqamlarni ko'rsatadi
+        sums = calc.paid_sums(pays.get(s["id"], []))
+        fig = calc.figures(c, sums["cur"], sums["old"]) if c is not None else None
         for p in pays.get(s["id"], []):
-            if norm_status(p["status"]) == norm_status(EXCLUDED) or not ISO.fullmatch(p["date"] or ""):
+            if not calc.is_valid(p) or not ISO.fullmatch(p["date"] or ""):
                 continue
             kind = _kind(p["kind"])
-            if kind == "kredit":
-                credit_paid += p["amount"]
-            elif kind == "kontrakt":
-                kontrakt += p["amount"]
             fd.payments.append({
                 "jshshir": pin, "date": p["date"], "amount": p["amount"], "kind": kind,
                 "system": p["source"], "tx": f"{p['source']}:{p['txn']}",
@@ -139,9 +143,11 @@ def read_site(con, year_start):
         fd.students.append({
             "row": s["id"], "jshshir": pin, "name": s["name"], "hemis_id": s["hemis_id"] or None,
             "group": s["grp"] or None, "edu_form": s["mode"] or None, "course": s["course"],
-            "status": s["status"] or None, "credit_contract": credit_contract, "credit_paid": credit_paid,
+            "status": s["status"] or None, "credit_contract": credit_contract, "credit_paid": sums["credit"],
             # nazorat: saytdagi «Jami qarzdorlik» — apply_sync bot hisobini shu bilan solishtiradi
-            "sheet_debt": sum(prior) + amount - opening - kontrakt,
+            "sheet_debt": fig["signedDebt"] if fig else -(sums["cur"] + sums["old"]),
+            # joriy yil ko'rsatkichlari saytdagidek (to'langan, joriy qoldiq, avvalgi yil qoldig'i)
+            "site": (fig["curPaid"], fig["balance"], fig["oldBalance"]) if fig else None,
             "opening": 0, "tutor": "", "years": years})
         if c is not None and (c["number"] or c["date"]):
             contracts_map[pin] = [(c["number"] or "—", c["date"] or None, c["kind"] or None, amount)]

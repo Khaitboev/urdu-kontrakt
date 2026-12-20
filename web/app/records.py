@@ -139,12 +139,9 @@ def _stamp(con, table, rid, by, created):
 
 
 def paid_sums(con, student_id, year):
-    kinds = config.PAYMENT_KINDS_NOT_CONTRACT
-    rows = con.execute("SELECT period, SUM(amount) s FROM payments WHERE student_id=? AND year=? AND status<>? "
-                       f"AND kind NOT IN ({','.join('?' * len(kinds))}) GROUP BY period",
-                       (student_id, year, config.PAYMENT_EXCLUDED, *kinds)).fetchall()
-    d = {r["period"]: r["s"] or 0 for r in rows}
-    return d.get("Joriy yil", 0), d.get("Avvalgi yil", 0)
+    from .calc import student_sums
+    s = student_sums(con, student_id, year)
+    return s["cur"], s["old"]
 
 
 # ---------- talaba ----------

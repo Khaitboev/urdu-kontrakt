@@ -82,6 +82,18 @@ CREATE INDEX IF NOT EXISTS ix_questions_fac    ON questions(faculty_id, status);
 
 
 # staff.role uchun ruxsat etilgan qiymatlar (yangi rol qo'shilsa — shu yerga va SCHEMA ga)
+def year_split(student, cur, diff):
+    """Joriy o'quv yili bo'yicha -> (to'langan, qolgan qarz, o'tgan yillar qarzi).
+
+    Sayt rejimida saytning yagona hisob yadrosi (web/app/calc.py) bergan qiymatlar olinadi — bot va sayt
+    bir xil raqam ko'rsatadi. Boshqa rejimlarda (Sheets/Excel): to'lovlar avval o'tgan yillar qarzini yopadi.
+    cur — shu yil shartnomasi, diff — jami shartnoma − jami kontrakt to'lovi."""
+    if student and student.get("site_paid") is not None:
+        return student["site_paid"], student["site_debt"] or 0, student["site_prior"] or 0
+    left = min(max(diff, 0), cur)
+    return cur - left, left, max(diff - cur, 0)
+
+
 STAFF_ROLES = ("admin", "prorector", "study_head", "auditor", "dekan", "dean", "tutor", "accountant")
 
 
@@ -111,7 +123,9 @@ class DB:
         "faculties": [("sheet_id", "TEXT")],
         "students": [("hemis_id", "TEXT"), ("status", "TEXT"), ("edu_form", "TEXT"),
                      ("credit_contract", "REAL DEFAULT 0"), ("credit_paid", "REAL DEFAULT 0"),
-                     ("sheet_debt", "REAL"), ("source", "TEXT DEFAULT 'bot'")],
+                     ("sheet_debt", "REAL"), ("source", "TEXT DEFAULT 'bot'"),
+                     # sayt rejimi: joriy yil ko'rsatkichlari saytning hisob yadrosidan (web/app/calc.py)
+                     ("site_paid", "REAL"), ("site_debt", "REAL"), ("site_prior", "REAL")],
         "contracts": [("source", "TEXT DEFAULT 'bot'")],
         "payments": [("kind", "TEXT DEFAULT 'kontrakt'"), ("system", "TEXT"), ("source", "TEXT DEFAULT 'bot'"),
                      ("purpose", "TEXT"), ("contract_no", "TEXT")],
@@ -318,6 +332,7 @@ class DB:
         }[kind]
         rows = self.all(
             "SELECT s.jshshir, s.full_name, s.group_name, s.course, s.tutor_jshshir, s.faculty_id, s.status, "
+            "s.site_paid, s.site_debt, s.site_prior, "
             "COALESCE(t.full_name,'') AS tutor_name, COALESCE(f.name,'') AS faculty_name, "
             "COALESCE((SELECT SUM(amount) FROM contracts c WHERE c.jshshir=s.jshshir AND c.academic_year=?),0) AS cur, "
             "COALESCE((SELECT SUM(amount) FROM contracts c WHERE c.jshshir=s.jshshir),0) AS total, "
@@ -332,9 +347,8 @@ class DB:
             r["total_debt"] = max(all_debt, 0)
             if year:
                 c = r["cur"]
-                left = min(max(all_debt, 0), c)              # shu yil uchun qolgan qarz
-                r["contract"], r["paid"], r["debt"] = c, c - left, left
-                r["prior"] = max(all_debt - c, 0)
+                paid, left, prior = year_split(r, c, all_debt)   # shu yil: to'langan / qolgan / o'tgan yillar
+                r["contract"], r["paid"], r["debt"], r["prior"] = c, paid, left, prior
             else:
                 r["contract"], r["paid"] = r["total"], r["paid_all"]
                 r["debt"], r["prior"] = r["total_debt"], 0

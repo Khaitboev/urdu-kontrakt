@@ -18,23 +18,25 @@ const send=(url,method,body)=>api(url,{method,body:JSON.stringify(body)});
 async function load(){
  D=await api('/api/data');me=D.me;students=D.students;contracts=D.contracts;payments=D.payments;year=D.year;academicYears=D.academicYears;cutoff=D.today;
  byStudent=new Map(students.map(s=>[s.id,s]));contractOf=new Map(contracts.map(c=>[c.student,c]));paidCur=new Map();paidOld=new Map();paidCredit=new Map();selected=new Set();
- for(const p of payments)if(valid(p)&&p.kind==='Kredit')paidCredit.set(p.student,(paidCredit.get(p.student)||0)+p.amount);
- for(const p of payments){if(!counted(p))continue;const m=p.period==='Avvalgi yil'?paidOld:paidCur;m.set(p.student,(m.get(p.student)||0)+p.amount)}
+ const byS=new Map();for(const p of payments){if(!byS.has(p.student))byS.set(p.student,[]);byS.get(p.student).push(p)}
+ for(const [id,ps] of byS){const o=UC.paidSums(ps);paidCur.set(id,o.cur);paidOld.set(id,o.old);if(o.credit)paidCredit.set(id,o.credit)}
  $('university').textContent=D.university;$('userName').textContent=me.name;$('userRole').textContent=me.roleName+' · '+me.username;$('yearLabel').textContent=year+' o‘quv yili';
  document.querySelector('[data-view=import]').hidden=!me.canImport;document.querySelector('[data-view=users]').hidden=!me.manage;
  render()}
 
 // ---------- yordamchilar ----------
 // Kontrakt hisobiga: «Noto‘g‘ri» holatisiz, «Kredit» va «Boshqa» shaklisiz (Sheets «Jami» formulasidagidek)
-const NOT_CONTRACT=['Kredit','Boshqa'],valid=p=>p.status!=='Noto‘g‘ri',counted=p=>valid(p)&&!NOT_CONTRACT.includes(p.kind),UNDET='Summa aniqlanmagan',CHECK='Tekshirilmagan';
+// Qoidalar calc.js (UC) da — app/calc.py bilan bir xil
+const NOT_CONTRACT=UC.NOT_CONTRACT,valid=UC.isValid,counted=UC.isCounted,UNDET='Summa aniqlanmagan',CHECK='Tekshirilmagan';
 const pin=s=>s?.pin||'—',hemis=s=>s?.hemis||'—',spec=s=>s?.specialty||'—';
 const dateLabel=d=>d?d.split('-').reverse().join('.'):'—',cash=n=>n===''||n==null?'—':fmt(n)+',00';
 const student=id=>byStudent.get(id),contract=id=>contractOf.get(id),studentName=id=>student(id)?.name||'—';
 const canRead=s=>!!s,canWrite=s=>!!s&&me.writeFaculties.includes(s.faculty);
 const currentPaid=id=>paidCur.get(id)||0,oldPaid=id=>paidOld.get(id)||0;
-const balance=c=>Math.max(0,c.amount-currentPaid(c.student)),oldBalance=c=>Math.max(0,c.old-oldPaid(c.student)),over=c=>Math.max(0,currentPaid(c.student)-c.amount);
-const priorTotal=c=>sum(c.priorYears,x=>x),totalContract=c=>priorTotal(c)+c.amount,openingPaid=c=>priorTotal(c)-c.old,totalPaid=c=>openingPaid(c)+currentPaid(c.student)+oldPaid(c.student),signedDebt=c=>totalContract(c)-totalPaid(c),billingGap=c=>signedDebt(c)-c.billingDebt,contractPercent=c=>totalContract(c)?totalPaid(c)/totalContract(c)*100:0,contractState=c=>signedDebt(c)>0?'Qarzdor':signedDebt(c)<0?'Haqdor':'To‘liq to‘langan';
-function billing(c){let net=c.dt-c.kt+c.reference+c.refund-c.credit;return {debt:net,dt3:Math.max(net,0),kt3:Math.max(-net,0),percent:c.reference?100*(c.reference-net)/c.reference:0}}
+const fig=c=>UC.figures(c,currentPaid(c.student),oldPaid(c.student));
+const balance=c=>fig(c).balance,oldBalance=c=>fig(c).oldBalance,over=c=>fig(c).over;
+const priorTotal=c=>fig(c).priorTotal,totalContract=c=>fig(c).totalContract,openingPaid=c=>fig(c).openingPaid,totalPaid=c=>fig(c).totalPaid,signedDebt=c=>fig(c).signedDebt,billingGap=c=>signedDebt(c)-c.billingDebt,contractPercent=c=>fig(c).percent,contractState=c=>fig(c).state;
+const billing=UC.billing;
 function toast(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(window.tt);window.tt=setTimeout(()=>$('toast').style.display='none',2600)}
 function opts(a,v='',label='Tanlang'){return (label===null?'':'<option value="">'+label+'</option>')+a.map(x=>{let val=typeof x==='object'?x.value:x,txt=typeof x==='object'?x.label:x;return '<option value="'+esc(val)+'" '+(String(val)===String(v)?'selected':'')+'>'+esc(txt)+'</option>'}).join('')}
 function tag(s,cls=''){return '<span class="tag '+cls+'">'+esc(s)+'</span>'}
@@ -56,7 +58,7 @@ function filters(extra=''){let allowed=[...new Set(students.map(s=>s.faculty))].
 
 // ---------- bosh sahifa ----------
 const milestones=[25,50,75,100];
-const milestoneTarget=(c,p)=>Math.ceil(c.amount*p/100),milestoneDebt=(c,p)=>Math.max(0,milestoneTarget(c,p)-currentPaid(c.student));
+const milestoneTarget=(c,p)=>UC.milestoneTarget(c.amount,p),milestoneDebt=(c,p)=>UC.milestoneDebt(c.amount,currentPaid(c.student),p);
 function milestoneStats(cs,p){let rows=cs.filter(c=>milestoneDebt(c,p)>0);return {count:new Set(rows.map(c=>c.student)).size,total:sum(rows,c=>milestoneDebt(c,p)),rows}}
 function facultyMilestones(a,cs){return [...new Set(a.map(s=>s.faculty))].map(f=>{let cc=cs.filter(c=>student(c.student).faculty===f);return {faculty:f,contracts:cc,stats:milestones.map(p=>milestoneStats(cc,p))}})}
 function milestoneCells(stats,f){return stats.map((s,i)=>'<td class="milestone-count milestone-'+milestones[i]+'">'+(s.count?'<button class="count-link" data-milestone="'+milestones[i]+'" data-scope="'+esc(f)+'">'+fmt(s.count)+'</button>':'<span class="zero">0</span>')+'</td><td class="milestone-money milestone-'+milestones[i]+(s.total?' has-debt':' zero')+'">'+fmt(s.total)+'</td>').join('')}

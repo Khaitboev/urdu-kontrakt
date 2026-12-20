@@ -79,3 +79,27 @@ def test_prior_year_text_does_not_skip_row(client):  # noqa: F811
     assert j["created"] == 1 and not j["skipped"], j
     c = client.get("/api/data").json()["contracts"][0]
     assert c["amount"] == 8954000 and c["priorYears"] == [0, 0, 0, 8140000]
+
+
+def test_opening_balance_goes_to_old(client):  # noqa: F811
+    setup_admin(client)
+    upload(client, "students", [["F.I.Sh.", "JSHSHIR", "Fakultet", "Guruh"],
+                                ["E", "77777777777777", "Fizika-matematika", "FM-1"],
+                                ["F", "88888888888888", "Intellektual ilmlar", "II-1"]])
+    head = ["JSHSHIR", "давр боши", "2025-2026", "2026-2027"]
+    upload(client, "contracts", [head, ["77777777777777", 1500000, 8000000, 9000000]])
+    upload(client, "contracts", [["JSHSHIR", "Davr boshiga qoldiq", "2025-2026", "2026-2027"],
+                                 ["88888888888888", 400000, 8000000, 9000000]])
+    cs = {c["student"]: c for c in client.get("/api/data").json()["contracts"]}
+    olds = sorted(c["old"] for c in cs.values())
+    assert olds == [-400000, 1500000]
+    # qayta import ikki marta qo'shmaydi, qiymat o'zgarsa almashtiradi
+    upload(client, "contracts", [head, ["77777777777777", 1500000, 8000000, 9000000]])
+    r = upload(client, "contracts", [head, ["77777777777777", 1200000, 8000000, 9000000]])
+    assert r.json()["updated"] == 1
+    c = next(c for c in client.get("/api/data").json()["contracts"] if c["old"] > 0)
+    assert c["old"] == 1200000
+    # bunday shartnomani qo'lda tahrirlash rad etilmaydi
+    r = client.put(f"/api/contracts/{c['id']}", json={**FORM, "student": c["student"], "amount": 9000000,
+                                                      "old": c["old"], "priorYears": c["priorYears"]}, headers=H)
+    assert r.status_code == 200, r.text

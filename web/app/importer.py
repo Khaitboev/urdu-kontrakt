@@ -84,6 +84,10 @@ ALIASES = {
         "agreement": ["asosiy qoshimcha kelishuv"],
         "account": ["shgh"],
         "old": ["avvalgi yil boshlangich qarzi", "boshlangich qarz"],
+        # 2022 gacha qoldiq: «давр боши» (Fizika-matematika) qarzga qo'shiladi,
+        # «Davr boshiga qoldiq» (Intellektual ilmlar) qarzdan ayiriladi — ikkalasi «old» ga yoziladi
+        "opening_add": ["davr boshi"],
+        "opening_sub": ["davr boshiga qoldiq", "davr boshi qoldigi", "davr boshi qoldiq"],
         "credit_contract": ["kredit shartnoma", "kredit shartnoma summasi", "talim krediti shartnomasi"],
         "note": ["izoh"],
         **{f"y{i}": [norm(y)] for i, y in enumerate(config.ACADEMIC_YEARS[:4])},
@@ -362,6 +366,15 @@ def _contracts(con, scope, row, mapping, label, res):
         d["due"] = "" if v in (None, "") else str(_money(v))
     if "old" in mapping:
         d["old"] = _money(_val(row, mapping, "old"))
+    if "opening_add" in mapping or "opening_sub" in mapping:
+        try:
+            opening = (_money(_val(row, mapping, "opening_add")) if "opening_add" in mapping else 0) \
+                - (_money(_val(row, mapping, "opening_sub")) if "opening_sub" in mapping else 0)
+        except ValueError:
+            opening = 0
+        base = d["old"] if "old" in d else ((old["old"] - old["opening_applied"]) if old else 0)
+        d["old"] = base + opening
+        d["opening_applied"] = opening
     if "credit_contract" in mapping:
         d["credit_contract"] = _money(_val(row, mapping, "credit_contract"))
     prior = json.loads(old["prior_years"]) if old else [0, 0, 0, 0]

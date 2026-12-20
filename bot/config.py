@@ -19,8 +19,15 @@ ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split("
 # ---------------- Ma'lumot manbai ----------------
 # "excel"  — ma'lumot botga Excel orqali yuklanadi (bot o'zi saqlaydi)
 # "sheets" — talabalar, shartnomalar va to'lovlar Google Sheets'dan avtomatik o'qiladi (faqat o'qish)
+# "site"   — ular UniContract sayti bazasidan (web/data/unicontract.db) o'qiladi (faqat o'qish)
 DATA_SOURCE = os.getenv("DATA_SOURCE", "excel").strip().lower()
-SHEETS_MODE = DATA_SOURCE == "sheets"
+SITE_MODE = DATA_SOURCE == "site"
+GOOGLE_MODE = DATA_SOURCE == "sheets"
+# Tashqi manba (Sheets yoki sayt): bot ma'lumotni o'zi kiritmaydi, faqat o'qiydi
+SHEETS_MODE = GOOGLE_MODE or SITE_MODE
+_HERE = os.path.dirname(os.path.abspath(__file__))
+SITE_DB_PATH = os.getenv("SITE_DB_PATH", os.path.join(_HERE, "..", "web", "data", "unicontract.db"))
+SOURCE_FROM = "saytdan" if SITE_MODE else "Google Sheets'dan"
 
 GOOGLE_CREDENTIALS = os.getenv("GOOGLE_CREDENTIALS", "service_account.json")
 # Fakultet ishchi fayllari turgan papka («<Fakultet> 2026-2027» nomli Sheets fayllar)
@@ -30,7 +37,7 @@ GSHEETS_FILE_IDS = [x for x in os.getenv("GSHEETS_FILE_IDS", "").replace(" ", ""
 # «Shartnoma 2026-2027» fayli (ixtiyoriy — shartnoma raqami va sanasini ko'rsatish uchun)
 SHARTNOMA_SHEET_ID = os.getenv("SHARTNOMA_SHEET_ID", "")
 SHARTNOMA_SHEET_NAME = os.getenv("SHARTNOMA_SHEET_NAME", "Shartnomalar")
-SYNC_INTERVAL_MIN = int(os.getenv("SYNC_INTERVAL_MIN", "15"))
+SYNC_INTERVAL_MIN = int(os.getenv("SYNC_INTERVAL_MIN", "5" if SITE_MODE else "15"))
 # Nomida shu so'zlar bo'lgan fayllar hisobga olinmaydi
 SKIP_FILE_WORDS = ("namuna", "zaxira", "копия", "copy of", "jamlanma")
 

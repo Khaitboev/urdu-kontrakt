@@ -8,10 +8,10 @@ HEMIS (talaba ma'lumotlari) va Billing (shartnoma va to'lovlar) asosiy manba bo'
 
 | Papka | Nima | Holati |
 | --- | --- | --- |
-| `bot/` | urdu_kontrakt_bot (aiogram 3, SQLite). Hozircha Sheets'dan o'qiydi | Ishlab turgan versiya |
-| `backend/` | Umumiy yadro `kontrakt`: baza, rollar, hisob-kitob, hisobotlar. Keyin ustiga API (FastAPI) | Yadro ajratildi, bot undan foydalanadi |
+| `bot/` | urdu_kontrakt_bot (aiogram 3, SQLite). Sayt bazasidan (`DATA_SOURCE=site`) yoki Sheets'dan o'qiydi | Ishlab turgan versiya |
+| `backend/` | Umumiy yadro `kontrakt`: baza, rollar, hisob-kitob, hisobotlar. Bot undan foydalanadi | Yadro ajratildi |
 | `integrations/` | HEMIS va Billing'dan xodim sessiyasi orqali o'qish (Playwright) | Rejada |
-| `web/` | Xodimlar uchun sayt (rahbariyat, dekanat, tyutor, buxgalteriya) | Rejada |
+| `web/` | Xodimlar sayti: login, rollar, SQLite baza, Excel import, hisob-kitob (FastAPI). Ishga tushirish: `web/README.md` | Ishlaydi (v1.0) |
 
 ## Ish tartibi
 

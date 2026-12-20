@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UniContract — Universitet kontrakt nazorati</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/extra.css">
+</head>
+<body>
+<aside>
+  <div class="brand"><div class="logo">U</div><div><b>UniContract</b><small>Kontrakt nazorati</small></div></div>
+  <div class="navlabel">ISH MAYDONI</div>
+  <nav id="nav">
+    <button data-view="home" class="active"><span class="icon">▥</span>Bosh sahifa</button>
+    <button data-view="students"><span class="icon">▤</span>Talabalar bazasi</button>
+    <button data-view="contracts"><span class="icon">▧</span>Shartnomalar</button>
+    <button data-view="payments"><span class="icon">▣</span>To‘lovlar</button>
+    <button data-view="calc"><span class="icon">∑</span>Hisob-kitob</button>
+    <button data-view="billing"><span class="icon">⇄</span>Billing DT-KT</button>
+    <button data-view="debtors"><span class="icon">!</span>Qarzdorlar</button>
+    <button data-view="credit"><span class="icon">₭</span>Kredit</button>
+    <button data-view="audit"><span class="icon">✓</span>Audit xulosa</button>
+    <button data-view="import" hidden><span class="icon">⇪</span>Import</button>
+    <button data-view="users" hidden><span class="icon">☺</span>Foydalanuvchilar</button>
+  </nav>
+  <div class="sidefoot"><b>UniContract v1.0</b><span id="yearLabel"></span><div class="role-note">Ma’lumotlar shu kompyuterdagi bazada saqlanadi.</div></div>
+</aside>
+<main>
+  <header class="top">
+    <strong id="university"></strong>
+    <div class="rolebox userbox">
+      <span><b id="userName"></b><small id="userRole"></small></span>
+      <button class="btn" id="pwdBtn">Parol</button>
+      <button class="btn" id="logout">Chiqish</button>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="heading">
+      <div><h1 id="title"></h1><p class="sub" id="subtitle"></p></div>
+      <div class="actions"><button class="btn" id="reload" title="Ma’lumotlarni qayta yuklash">↻ Yangilash</button><button class="btn" id="export">Excel hisobot</button><button class="btn primary" id="add"></button></div>
+    </div>
+    <div class="scope"><span><b id="scopeName"></b> · <span id="scopeText"></span></span><span id="scopeEdit"></span></div>
+    <div id="content"><div class="empty">Yuklanmoqda…</div></div>
+    <footer>Qoldiq — yillik hisob bo‘yicha, muddati o‘tgan qarz emas. HEMIS va Billing asosiy manba bo‘lib qoladi; ma’lumotlarni ular bilan muntazam solishtiring.</footer>
+  </div>
+</main>
+<dialog id="modal"><div class="modalhead"><h2 id="mtitle"></h2><button class="close" id="close" aria-label="Yopish">×</button></div><div class="modalbody" id="mbody"></div><div class="modalfoot" id="mfoot"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

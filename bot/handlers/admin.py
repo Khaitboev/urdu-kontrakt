@@ -68,7 +68,7 @@ async def faculty_report(call: CallbackQuery, db):
         text += "\n" + grouped_text(rows, "course", "Kurslar") + "\n" + grouped_text(rows, "tutor_name", "Tyutorlar")
     await send_long(call.message, text)
     extra = [("📥 Excel", f"ax:{fid}"), ("🔴 Qarzdorlar", f"ad:{fid}")]
-    if config.SHEETS_MODE:
+    if config.GOOGLE_MODE:
         extra.append(("📄 PDF", f"ap:{fid}"))
     await call.message.answer("Qo'shimcha:", reply_markup=ikb([extra, [("📋 25/50/75/100% qarzdorlar", f"pm:{fid}")]]))
     await call.answer()

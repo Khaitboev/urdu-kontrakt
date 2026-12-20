@@ -117,7 +117,8 @@ class Pay(StatesGroup):
 @router.message(Role("accountant"), F.text == B.ADD_PAY)
 async def pay_start(message: Message, state: FSMContext):
     if config.SHEETS_MODE:
-        await message.answer("To'lovlar Google Sheets'dagi Tushum varag'iga kiritiladi, bot ularni avtomatik o'qiydi.")
+        await message.answer("To'lovlar saytda kiritiladi, bot ularni avtomatik o'qiydi." if config.SITE_MODE else
+                             "To'lovlar Google Sheets'dagi Tushum varag'iga kiritiladi, bot ularni avtomatik o'qiydi.")
         return
     await state.set_state(Pay.jshshir)
     await message.answer(f"➕ To'lov kiritish ({config.ACADEMIC_YEAR} o'quv yili).\n\nTalaba JSHSHIR ini yuboring:",
@@ -209,6 +210,10 @@ async def pay_delete(message: Message, command: CommandObject, profile, is_admin
     if not p or (not is_admin and (not s or s["faculty_id"] != profile.faculty_id)):
         await message.answer("To'lov topilmadi yoki ruxsat yo'q.")
         return
+    if p.get("source") == "sheets" and config.SITE_MODE:
+        await message.answer("Bu to'lov saytdan olingan — uni saytda «Noto‘g‘ri» deb belgilang, "
+                             "keyingi yangilanishda botdan ham chiqadi.")
+        return
     if p.get("source") == "sheets":
         await message.answer("Bu to'lov Google Sheets'dan olingan — uni Tushum varag'ida "
                              "(Holat = «Noto'g'ri») belgilang, keyingi yangilanishda botdan ham chiqadi.")
@@ -226,16 +231,20 @@ _last_manual_sync = float("-inf")
 async def manual_sync(message: Message, db, bot: Bot):
     global _last_manual_sync
     if not config.SHEETS_MODE:
-        await message.answer("Google Sheets ulanmagan (DATA_SOURCE=sheets emas).")
+        await message.answer("Tashqi manba ulanmagan (DATA_SOURCE=site yoki sheets emas).")
         return
     import time
-    from sheets_sync import run_sync
+    if config.SITE_MODE:
+        from site_sync import run_sync
+    else:
+        from sheets_sync import run_sync
     if time.monotonic() - _last_manual_sync < 60:
         await message.answer("⏳ Yaqinda yangilandi, 1 daqiqadan so'ng qayta urinib ko'ring.\n\n"
                              + (db.get_meta("last_sync_report") or ""))
         return
     _last_manual_sync = time.monotonic()
-    wait = await message.answer("⏳ Google Sheets'dan o'qilmoqda (1–2 daqiqa)...")
+    wait = await message.answer("⏳ Sayt bazasidan o'qilmoqda..." if config.SITE_MODE
+                                else "⏳ Google Sheets'dan o'qilmoqda (1–2 daqiqa)...")
     report = await run_sync(db, bot)
     log.info("Qo'lda sinxronlash: %s", re.sub(r"<[^>]+>", "", report))
     try:
@@ -246,3 +255,13 @@ async def manual_sync(message: Message, db, bot: Bot):
 
 UPLOAD_HELP["dekan"] = UPLOAD_HELP["dean"]
 UPLOAD_HELP_SHEETS["dekan"] = UPLOAD_HELP_SHEETS["dean"]
+if config.SITE_MODE:
+    UPLOAD_HELP_SHEETS["admin"] = (
+        "Talabalar, shartnomalar va to'lovlar <b>UniContract sayti</b>dan avtomatik olinadi. Excel orqali "
+        "faqat <b>Xodimlar, Biriktirish</b> yuklanadi.\nXodimlar'dagi «Fakultet» — «🏛 Fakultetlar» ro'yxatidagi "
+        "ID yoki nom (saytdagi fakultet nomi). Rol: <i>prorektor / o'quv ishlari boshqarmasi boshlig'i / bosh auditor / "
+        "dekan / dekan o'rinbosari / tyutor / buxgalter</i>.")
+    UPLOAD_HELP_SHEETS["accountant"] = (
+        "Shartnoma va to'lovlarni <b>saytda</b> kiriting yoki import qiling — bot ularni har "
+        + str(config.SYNC_INTERVAL_MIN) + " daqiqada o'qiydi (darhol kerak bo'lsa «" + B.SYNC + "»).\n"
+        "Botga faqat <b>Biriktirish</b> varag'i (talabalarni tyutorlarga biriktirish) yuklanadi.")

@@ -422,7 +422,7 @@ def fetch_all(client):
 
 
 # ======================= Bazaga yozish =======================
-def apply_sync(db, faculties, contracts_map, now=None):
+def apply_sync(db, faculties, contracts_map, now=None, title="Google Sheets sinxronlash", contracts_note=True):
     """Bazani Sheets ma'lumoti bilan almashtiradi. -> (hisobot matni, yangi to'lovlar ro'yxati)"""
     now = now or dt.datetime.now()
     conn = db.conn
@@ -587,9 +587,9 @@ def apply_sync(db, faculties, contracts_map, now=None):
                 conn.execute("DELETE FROM faculties WHERE id=?", (f["id"],))
                 lines.append(f"🧹 «{html.escape(f['name'], quote=False)}» fakultetlar ro'yxatidan olib tashlandi (fakultet fayli emas)")
         db.set_meta("last_sync", now.strftime("%d.%m.%Y %H:%M"))
-    report = (f"🔄 <b>Google Sheets sinxronlash</b> — {now.strftime('%d.%m.%Y %H:%M')}\n"
+    report = (f"🔄 <b>{title}</b> — {now.strftime('%d.%m.%Y %H:%M')}\n"
               + ("\n".join(lines) or "Fakultet fayllari topilmadi.")
-              + (f"\n📄 «Shartnoma» faylidan tasdiqlangan: {len(contracts_map)} talaba" if contracts_map else ""))
+              + (f"\n📄 «Shartnoma» faylidan tasdiqlangan: {len(contracts_map)} talaba" if contracts_map and contracts_note else ""))
     db.set_meta("last_sync_report", report)
     return report, new_payments
 

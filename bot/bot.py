@@ -40,7 +40,13 @@ async def main():
         BotCommand(command="myid", description="Telegram ID ni bilish"),
     ])
     dp = build_dispatcher(db)
-    if config.SHEETS_MODE:
+    if config.SITE_MODE:
+        import os
+        from site_sync import sync_loop
+        if not os.path.exists(config.SITE_DB_PATH):
+            raise SystemExit(f"Sayt bazasi topilmadi: {config.SITE_DB_PATH} (SITE_DB_PATH ni tekshiring)")
+        sync_task = asyncio.create_task(sync_loop(db, bot))  # noqa: F841 — fonda ishlaydi
+    elif config.SHEETS_MODE:
         import os
         from sheets_sync import sync_loop
         if not os.path.exists(config.GOOGLE_CREDENTIALS):

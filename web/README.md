@@ -1,0 +1,71 @@
+# UniContract — xodimlar sayti
+
+v0.9 maketi («UniContract AI — Hisob-kitob va Billing») asosidagi ishlaydigan sayt: login, rollar, SQLite baza, Excel import, tahrir tarixi.
+
+## Ishga tushirish (Windows)
+
+1. Python 3.10+ o‘rnatilgan bo‘lsin (o‘rnatishda «Add python.exe to PATH» belgilansin).
+2. `web\ishga_tushirish.bat` ni ikki marta bosing. Birinchi marta kutubxonalar o‘rnatiladi (internet kerak).
+3. Brauzerda http://127.0.0.1:8000 ochiladi. Birinchi kirishda **administrator hisobi** yaratiladi.
+
+Boshqa kompyuterlar (dekanatlar) lokal tarmoq orqali kirishi uchun: `ishga_tushirish.bat --lan`, so‘ng ular `http://<shu-kompyuter-IP>:8000` ga kiradi. Windows Firewall 8000-portga ruxsat so‘rashi mumkin.
+
+Linux / macOS:
+
+```bash
+cd web
+python3 -m venv venv && venv/bin/pip install -r requirements.txt
+venv/bin/python manage.py run
+```
+
+## Birinchi qadamlar
+
+1. **Import** bo‘limida tartib bilan yuklang: Talabalar (HEMIS eksporti) → Shartnomalar reyestri → Billing DT-KT → To‘lovlar → Tyutorlar. Ustunlar sarlavha nomi bo‘yicha topiladi; talaba JSHSHIR (yoki HEMIS ID) bo‘yicha bog‘lanadi. Qayta yuklash xavfsiz: mavjud yozuvlar yangilanadi, o‘zgarishlar tarixga yoziladi.
+2. **Foydalanuvchilar** bo‘limida xodimlarga hisob oching va rol bering.
+3. Sinab ko‘rish uchun bo‘sh bazaga sun’iy ma’lumot: `venv\Scripts\python manage.py demo`.
+
+## Rollar
+
+| Rol | Ko‘radi | Tahrirlaydi |
+| --- | --- | --- |
+| Administrator | hammasi | hammasi, import, foydalanuvchilar |
+| Bosh buxgalter | hammasi | hammasi, import |
+| Buxgalter | hammasi | belgilangan fakultetlar |
+| Rahbariyat, O‘quv boshqarma | hammasi | — |
+| Dekan, Dekan o‘rinbosari | belgilangan fakultetlar | — |
+| Tyutor | o‘ziga biriktirilgan talabalar | — |
+
+Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo‘lgan talabalarni oladi.
+
+## Buyruqlar (`web/` papkasidan)
+
+| Buyruq | Nima qiladi |
+| --- | --- |
+| `python manage.py run [--lan] [--port=8000]` | saytni ishga tushiradi |
+| `python manage.py create-user` | foydalanuvchi yaratadi (parol unutilsa ham) |
+| `python manage.py reset-password` | parolni almashtiradi |
+| `python manage.py backup` | bazani `data/backup/` ga nusxalaydi |
+| `python manage.py demo` | bo‘sh bazaga sinov ma’lumotlari |
+| `python -m pytest tests` | testlar |
+
+## Ma’lumotlar
+
+- Baza: `web/data/unicontract.db` (SQLite). Repozitoriyga qo‘shilmaydi. Muntazam `backup` qiling.
+- Sozlamalar: `web/.env` (namuna: `.env.example`) — o‘quv yili, universitet nomi, sessiya muddati.
+- Hisob-kitob qoidalari v0.9 maketidagi bilan bir xil: jami shartnoma = avvalgi 4 yil + joriy yil; jami to‘lov = avvalgi yillarda to‘langan + joriy va avvalgi yil to‘lovlari; Billing qoldig‘i = DT − KT + shartnoma + qaytarilgan − to‘langan (KT).
+
+## Tuzilma
+
+```
+web/
+  app/main.py       API va sahifalar (FastAPI)
+  app/records.py    talaba / shartnoma / to‘lov: tekshiruv, saqlash, tarix
+  app/importer.py   Excel import
+  app/roles.py      rollar va ruxsat doirasi
+  app/static/       sayt (v0.9 dizayni)
+  manage.py         boshqaruv buyruqlari
+```
+
+Telegram bot shu bazadan o‘qiydi: `bot/.env` da `DATA_SOURCE=site` (batafsil `bot/README.md`).
+
+Keyingi bosqich: HEMIS va Billing’dan xodim sessiyasi orqali avtomatik o‘qish (`integrations/`).

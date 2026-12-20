@@ -129,7 +129,7 @@ async def got_role(call: CallbackQuery, state: FSMContext, db):
     fs = db.faculties()
     if not fs:
         await state.clear()
-        await call.message.answer("Fakultetlar hali yo'q — avval Google Sheets'dan yangilang.",
+        await call.message.answer(f"Fakultetlar hali yo'q — avval {config.SOURCE_FROM} yangilang.",
                                   reply_markup=menu_for(None, True))
         return
     await state.set_state(AddStaff.faculty)

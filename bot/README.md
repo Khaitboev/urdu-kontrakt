@@ -86,6 +86,35 @@ WantedBy=multi-user.target
 2. Admin yoki buxgalterlar: Talabalar (tyutor bilan), Shartnomalar, To'lovlar.
 3. Keyin foydalanuvchilar ro'yxatdan o'tadi.
 
+## UniContract sayti bazasidan ishlash (`DATA_SOURCE=site`, tavsiya etiladi)
+
+Bu rejimda bot talabalar, shartnomalar va to'lovlarni sayt bazasidan (`web/data/unicontract.db`) **o'zi o'qiydi**. Google Sheets va `service_account.json` kerak emas.
+
+- O'qish har `SYNC_INTERVAL_MIN` daqiqada (odatda 5) bajariladi. Buxgalter va admin «🔄 Saytdan yangilash» bilan darhol yangilaydi.
+- Bot sayt bazasiga **hech narsa yozmaydi** (baza faqat o'qish uchun ochiladi). Shartnoma va to'lovlar saytda kiritiladi yoki import qilinadi.
+- Hisob saytdagi bilan bir xil: «Noto‘g‘ri» holatdagi to'lovlar o'tkazilmaydi; Kredit alohida ko'rsatiladi; «Boshqa» kontraktga qo'shilmaydi; manfiy tuzatishlar (qaytarish) hisoblanadi.
+- Avvalgi 4 o'quv yili shartnomalari yillar bo'yicha ko'rinadi. Shu yillar uchun to'langan qism (avvalgi yillar − «avvalgi yil qoldig'i») talabaga bitta «Avvalgi o'quv yillari uchun to'langan (sayt hisobi)» qatori sifatida chiqadi.
+- JSHSHIRi yo'q talabalar botga o'tkazilmaydi (yangilash hisobotida soni ko'rsatiladi), chunki talaba botga JSHSHIR bilan kiradi.
+- Botdagi fakultetlar sayt fakultetlariga nomi bo'yicha bog'lanadi («Tarix va huquq» = «Tarix va huquq fakulteti»), shuning uchun xodimlar, ro'yxatdan o'tgan talabalar, savollar va tyutor biriktirishlari saqlanadi.
+- Saytda o'chirilgan talaba keyingi yangilashda botdan ham chiqadi.
+- Sheets'dan saytga o'tgan birinchi yangilashda talabalarga eski to'lovlar haqida xabar yuborilmaydi; keyin saytga tushgan har bir yangi to'lov uchun xabar boradi.
+- 25/50/75/100% (universitet) hisoboti «Fakultetlar jamlanmasi» fayli o'rniga bot bazasidan hisoblanadi (faqat «O‘qimoqda» / «Tahsil olmoqda» va joriy shartnomasi > 0 talabalar).
+- «📄 Umumiy ma'lumot (PDF)» tugmasi (Google varag'ining nusxasi) bu rejimda yashiriladi: fakultet hisoboti, qarzdorlar va 25/50/75/100% ro'yxatlar (PDF/Excel) avvalgidek ishlaydi.
+
+### Ulash
+
+1. Botni sayt bilan bir kompyuterda, repo ichidagi `bot\` papkasidan ishga tushiring (masalan `C:\kontrakt_sayt\urdu-kontrakt\bot`). Eski bot papkasidan `.env` va `kontrakt.db` ni shu yerga ko'chiring: xodimlar, ro'yxatdan o'tganlar va savollar saqlanadi.
+2. `.env` da:
+   ```
+   DATA_SOURCE=site
+   # sayt bazasi boshqa joyda bo'lsa:
+   # SITE_DB_PATH=C:\kontrakt_sayt\urdu-kontrakt\web\data\unicontract.db
+   SYNC_INTERVAL_MIN=5
+   ```
+3. `ishga_tushirish.bat` ni ishga tushiring. Admin «🔄 Saytdan yangilash» bosib, hisobotda har bir fakultet ✅ bilan chiqqanini tekshiradi.
+
+Orqaga qaytish kerak bo'lsa, `DATA_SOURCE=sheets` qilib botni qayta ishga tushirish kifoya.
+
 ## Google Sheets bilan to'g'ridan-to'g'ri ishlash (`DATA_SOURCE=sheets`)
 
 Bu rejimda bot talabalar, shartnomalar va to'lovlarni fakultet ishchi fayllaridan **o'zi o'qiydi**.
@@ -221,6 +250,8 @@ excel_io.py       Excel import, shablon, hisobot eksporti
 debt_report.py    25/50/75/100% qarzdorlar ro'yxati (PDF, Excel)
 fonts/            PDF uchun shrift (DejaVu)
 sheets_sync.py    Google Sheets'dan o'qish va sinxronlash
+site_sync.py      UniContract sayti bazasidan o'qish (DATA_SOURCE=site)
+tests/            python -m pytest bot/tests
 handlers/
   debt_lists.py   foiz bo'yicha qarzdorlar menyusi
   summary_pdf.py  «Umumiy ma'lumot» varag'ini PDF qilib yuborish

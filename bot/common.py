@@ -38,7 +38,7 @@ class B:
     PCT_UNIV = "📋 25/50/75/100% (universitet)"
     Q_LOG = "📒 Savollar jurnali"
     MY_PDF = "📄 Ma'lumotnoma (PDF)"
-    SYNC = "🔄 Sheets'dan yangilash"
+    SYNC = "🔄 Saytdan yangilash" if config.SITE_MODE else "🔄 Sheets'dan yangilash"
     SUMMARY_PDF = "📄 Umumiy ma'lumot (PDF)"
     PCT_DEBT = "📋 25/50/75/100% qarzdorlar"
     UPLOAD_HELP = "ℹ️ Ma'lumot yuklash"
@@ -63,14 +63,15 @@ MENUS = {
     "student": _kb([[B.BALANCE, B.MY_PDF], [B.ASK, B.MY_Q]]) if config.SHEETS_MODE else
                _kb([[B.CONTRACTS, B.PAYMENTS], [B.BALANCE, B.MY_PDF], [B.ASK, B.MY_Q]]),
     "tutor": _kb([[B.MY_STUDENTS, B.SUMMARY], [B.DEBTORS, B.EXCEL], [B.SEARCH, B.ASK], [B.MY_Q]]),
-    "dean": _kb(([[B.SUMMARY_PDF, B.PCT_DEBT]] if config.SHEETS_MODE else [[B.PCT_DEBT]]) + [[B.PAY_DYN]]
+    "dean": _kb(([[B.SUMMARY_PDF, B.PCT_DEBT]] if config.GOOGLE_MODE else [[B.PCT_DEBT]]) + [[B.PAY_DYN]]
                 + [[B.FAC_REPORT, B.BY_TUTOR], [B.DEBTORS, B.EXCEL], [B.SEARCH, B.ASK],
                  [B.MY_Q, B.TEMPLATE]]),
     # Sheets rejimida to'lovlar Google Sheets'da kiritiladi — «To'lov kiritish» o'rniga «Yangilash»
     "prorector": _kb([[B.SUMMARY, B.PAY_DYN], [B.PCT_UNIV], [B.FACULTIES, B.REPORTS], [B.DEBTORS, B.EXCEL],
                       [B.SEARCH]]),
     # Sheets rejimida buxgalter ma'lumotni Google Sheets'da yuritadi — yuklash/shablon tugmalari kerak emas
-    "accountant": _kb([[B.NEW_Q, B.SYNC], [B.FAC_REPORT, B.DEBTORS], [B.SUMMARY_PDF, B.PCT_DEBT],
+    "accountant": _kb([[B.NEW_Q, B.SYNC], [B.FAC_REPORT, B.DEBTORS],
+                       [B.SUMMARY_PDF, B.PCT_DEBT] if config.GOOGLE_MODE else [B.PCT_DEBT],
                        [B.PAY_DYN], [B.EXCEL, B.SEARCH]]) if config.SHEETS_MODE else
                   _kb([[B.NEW_Q, B.ADD_PAY], [B.FAC_REPORT, B.DEBTORS], [B.PCT_DEBT],
                        [B.EXCEL, B.SEARCH], [B.UPLOAD_HELP, B.TEMPLATE]]),

@@ -55,21 +55,23 @@ set /p "ADMIN=Telegram ID raqamingiz: "
   echo ADMIN_IDS=%ADMIN%
   echo ACADEMIC_YEAR=2026-2027
   echo DB_PATH=kontrakt.db
-  echo DATA_SOURCE=sheets
+  echo DATA_SOURCE=site
   echo GOOGLE_CREDENTIALS=service_account.json
   echo GSHEETS_FOLDER_ID=1VjAwHYucvnwUH74SlQtdJJDhtwebHYq3
   echo SHARTNOMA_SHEET_ID=1xiOLWuQLbh8_IJxHprWfyXYh6q8q0ZvrLzLqsIp99sw
-  echo SYNC_INTERVAL_MIN=15
+  echo SYNC_INTERVAL_MIN=5
 )
 echo .env yaratildi.
 :envok
 
-rem ---------- Google kaliti ----------
+rem ---------- Google kaliti (sayt rejimida kerak emas) ----------
+findstr /i /r /c:"^DATA_SOURCE=site" ".env" >nul && goto run
 if exist "service_account.json.json" ren "service_account.json.json" "service_account.json"
 if not exist "service_account.json" goto nokey
 findstr /c:"service_account" "service_account.json" >nul || goto badkey
 
 rem ---------- 4. Ishga tushirish ----------
+:run
 echo.
 echo [4/4] Bot ishga tushmoqda. Birinchi sinxronlash 1-3 daqiqa oladi.
 echo       BU OYNANI YOPMANG. To'xtatish uchun: Ctrl+C

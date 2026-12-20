@@ -24,9 +24,9 @@ def t_kb():
     return ikb([[(f"{t}%", f"ju:{t}") for t in jm.THRESHOLDS]])
 
 
-async def _rows(message):
+async def _rows(message, db):
     try:
-        return await jm.load()
+        return await jm.load(db)
     except Exception as e:
         log.exception("Jamlanma o'qilmadi")
         await message.answer(f"❌ «Fakultetlar jamlanmasi» faylini o'qib bo'lmadi: {esc(str(e)[:200])}")
@@ -34,9 +34,9 @@ async def _rows(message):
 
 
 @router.message(Role(*UNIV), F.text == B.PCT_UNIV)
-async def overview(message: Message):
-    wait = await message.answer("⏳ «Fakultetlar jamlanmasi» o'qilmoqda...")
-    rows, stamp = await _rows(message)
+async def overview(message: Message, db):
+    wait = await message.answer("⏳ Hisoblanmoqda..." if config.SITE_MODE else "⏳ «Fakultetlar jamlanmasi» o'qilmoqda...")
+    rows, stamp = await _rows(message, db)
     await wait.delete()
     if rows is None:
         return
@@ -44,13 +44,13 @@ async def overview(message: Message):
 
 
 @router.callback_query(Role(*UNIV), F.data.startswith("ju:"))
-async def by_threshold(call: CallbackQuery):
+async def by_threshold(call: CallbackQuery, db):
     t = int(call.data[3:])
     if t not in jm.THRESHOLDS:
         await call.answer()
         return
     await call.answer()
-    rows, stamp = await _rows(call.message)
+    rows, stamp = await _rows(call.message, db)
     if rows is None:
         return
     await send_long(call.message, jm.threshold_text(rows, t), reply_markup=ikb([
@@ -59,13 +59,13 @@ async def by_threshold(call: CallbackQuery):
 
 
 @router.callback_query(Role(*UNIV), F.data.startswith(("jp:", "jx:")))
-async def download(call: CallbackQuery):
+async def download(call: CallbackQuery, db):
     kind, t = call.data[:2], int(call.data[3:])
     if t not in jm.THRESHOLDS:
         await call.answer()
         return
     await call.answer("Tayyorlanmoqda...")
-    rows, stamp = await _rows(call.message)
+    rows, stamp = await _rows(call.message, db)
     if rows is None:
         return
     builder, ext = (jm.build_pdf, "pdf") if kind == "jp" else (jm.build_excel, "xlsx")

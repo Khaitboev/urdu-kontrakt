@@ -16,6 +16,10 @@ from collections import OrderedDict
 import config
 
 THRESHOLDS = (25, 50, 75, 100)
+SOURCE_LABEL = ("UniContract sayti bazasi" if config.SITE_MODE
+                else "«Fakultetlar jamlanmasi 2026-2027», Baza varag'i")
+# «O'qimoqda» statusining turli yozilishi (HEMIS / sayt)
+STUDYING = {"oqimoqda", "tahsil olmoqda", "обучается", "ўқимоқда", "укимокда"}
 SHEET = "Baza"
 FIELDS = {
     "faculty": ["fakultet"],
@@ -89,7 +93,7 @@ def overview_text(rows, stamp):
     tot = {t: aggregate(rows, "faculty", t)["JAMI"] for t in THRESHOLDS}
     a = tot[25]
     lines = ["📋 <b>2026-2027 o'quv yili — to'lov foizi bo'yicha holat</b>",
-             "<i>Manba: «Fakultetlar jamlanmasi 2026-2027» (faqat «O‘qimoqda» talabalar)</i>\n",
+             f"<i>Manba: {SOURCE_LABEL} (faqat «O‘qimoqda» talabalar)</i>\n",
              f"👥 Talabalar: <b>{fmt(a['n'])}</b>",
              f"📄 Shartnoma: <b>{fmt(a['contract'])} so'm</b>",
              f"💳 To'langan: <b>{fmt(a['paid'])} so'm</b> ({pct1(a['pct'])})\n"]
@@ -137,7 +141,7 @@ def build_excel(rows, t, stamp):
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
     ws["A1"] = f"2026-2027 O'QUV YILI — {t}% TO'LOV HOLATI (faqat «O‘qimoqda» statusdagi talabalar)"
     ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = f"Manba: «Fakultetlar jamlanmasi 2026-2027», Baza varag'i. Olingan: {stamp}"
+    ws["A2"] = f"Manba: {SOURCE_LABEL}. Olingan: {stamp}"
     ws["A2"].font = Font(italic=True, size=9)
     r = 4
     for key, title, first in GROUPS:
@@ -183,7 +187,7 @@ def build_pdf(rows, t, stamp):
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=10 * mm, rightMargin=10 * mm,
                             topMargin=10 * mm, bottomMargin=10 * mm, title=f"{t}% to'lov holati 2026-2027")
     story = [Paragraph(f"2026-2027 o'quv yili — {t}% to'lov holati (faqat «O‘qimoqda» talabalar)", st_t),
-             Paragraph(f"Manba: «Fakultetlar jamlanmasi 2026-2027», Baza varag'i. Olingan: {stamp}. "
+             Paragraph(f"Manba: {SOURCE_LABEL}. Olingan: {stamp}. "
                        f"«{t}% to'laganlar» — shartnomaning kamida {t}% ini to'laganlar; «{t}% gacha to'lanishi kerak» — "
                        f"to'lamaganlar shu foizga yetishi uchun to'lashi kerak bo'lgan summa.", st_s), Spacer(1, 3 * mm)]
     widths = [70, 20, 34, 30, 17, 22, 22, 24, 34]
@@ -226,8 +230,36 @@ def _fetch(client):
     return parse_baza(header, client.columns(sid, SHEET, idx.values()))
 
 
-async def load():
-    """-> (qatorlar, olingan vaqt). 10 daqiqa keshlanadi."""
+def _studying(status):
+    import re
+    s = re.sub(r"[\'`‘’ʻʼ]", "", str(status or "")).strip().lower()
+    return not s or s in STUDYING
+
+
+def rows_from_db(db, year=None):
+    """Bot bazasidan (sayt rejimi) «Baza» varag'i bilan bir xil qatorlar: faqat «O'qimoqda» va
+    joriy yil shartnomasi > 0. «T% gacha to'lanishi kerak» = max(0, ⌈shartnoma × T%⌉ − to'langan)."""
+    import math
+    year = year or config.ACADEMIC_YEAR
+    forms = {r["jshshir"]: r["edu_form"] for r in db.all("SELECT jshshir, edu_form FROM students")}
+    out = []
+    for r in db.scope_rows("all", None, year):
+        if r["contract"] <= 0 or not _studying(r["status"]):
+            continue
+        row = {"faculty": r["faculty_name"] or "—", "form": forms.get(r["jshshir"]) or "—",
+               "course": str(r["course"]) if r["course"] else "—",
+               "contract": float(r["contract"]), "paid": float(r["paid"])}
+        for t in THRESHOLDS:
+            row[f"need{t}"] = float(max(0, math.ceil(r["contract"] * t / 100) - r["paid"]))
+        out.append(row)
+    return out
+
+
+async def load(db=None):
+    """-> (qatorlar, olingan vaqt). 10 daqiqa keshlanadi (sayt rejimida — har safar bot bazasidan)."""
+    if config.SITE_MODE and db is not None:
+        rows = await asyncio.to_thread(rows_from_db, db)
+        return rows, db.get_meta("last_sync") or dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     async with _lock:
         if _cache["rows"] is not None and time.monotonic() - _cache["t"] < config.SUMMARY_PDF_CACHE_MIN * 60:
             return _cache["rows"], _cache["stamp"]

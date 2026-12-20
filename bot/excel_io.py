@@ -155,7 +155,7 @@ class ImportResult:
             lines.append(f"• Yangi to'lovlar: {len(self.new_payments)} ta")
         for s in self.skipped_sheets:
             if config.SHEETS_MODE and s == SHEETS["fakultetlar"][0]:
-                lines.append(f"ℹ️ «{s}» varag'i o'tkazib yuborildi — fakultetlar Google Sheets fayllaridan olinadi")
+                lines.append(f"ℹ️ «{s}» varag'i o'tkazib yuborildi — fakultetlar " + ("saytdan" if config.SITE_MODE else "Google Sheets fayllaridan") + " olinadi")
             else:
                 lines.append(f"⛔️ «{s}» varag'ini yuklashga huquqingiz yo'q — o'tkazib yuborildi")
         if self.examples_skipped:

@@ -6,6 +6,7 @@
   python manage.py reset-password      foydalanuvchi parolini almashtirish
   python manage.py demo                bo'sh bazaga sun'iy sinov ma'lumotlarini yuklash
   python manage.py backup              bazaning nusxasini data/backup/ ga saqlash
+  python manage.py inbox [--hozir]     data/kiruvchi/ papkasidagi fayllarni bir marta import qilish
 """
 import getpass
 import json
@@ -144,7 +145,19 @@ def demo(_args, con=None):
     print("Demo ma’lumotlar yuklandi: 13 talaba, 12 shartnoma,", len(pays), "to‘lov.")
 
 
-COMMANDS = {"run": run, "create-user": create_user, "reset-password": reset_password, "demo": demo, "backup": backup}
+def inbox_once(_args):
+    """Kuzatiladigan papkani bir marta tekshirish (sayt ishlamayotgan bo'lsa ham)."""
+    from app import inbox
+    db.init()
+    print("Papka:", inbox.inbox_dir())
+    done = inbox.process_once(now=float("inf") if "--hozir" in _args else None)
+    for name, res in done:
+        print(" -", name, ":", res if isinstance(res, str) else f"{res['kind']}, yangi {res['created']}, yangilandi {res['updated']}")
+    if not done:
+        print("Import qilinadigan fayl yo‘q.")
+
+
+COMMANDS = {"inbox": inbox_once, "run": run, "create-user": create_user, "reset-password": reset_password, "demo": demo, "backup": backup}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"

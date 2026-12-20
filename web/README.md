@@ -79,6 +79,21 @@ Ruxsatlar serverda tekshiriladi: sahifa faqat foydalanuvchi ko‘rishi mumkin bo
 - To‘lovlar fayli to‘lovlar importi sifatida taniladi. JSHSHIR «Талаба Ф.И.Ш» ustunining boshidan olinadi. «Тўлов харакати» = «Қайтарилган» bo‘lsa summa manfiy (qaytarish) yoziladi, «Ҳолати» = «Рад этилган» bo‘lsa to‘lov «Noto‘g‘ri» bo‘ladi. «Тасдиқланган» buxgalter tekshiruvini o‘zgartirmaydi. To‘lov tizimi: Munis yoki UzASBO.
 - Ikkala faylni `data/kiruvchi/` papkasiga tashlash yoki Import sahifasidan yuklash mumkin. Qayta yuklashda takror yozilmaydi.
 
+## HEMIS va Billing'dan avtomatik yuklash (OneID)
+
+Parol yoki OneID kaliti hech qayerda saqlanmaydi. Siz kirgan sessiyadan foydalaniladi.
+
+1. `web\onlayn_ishga_tushirish.bat` ni ishga tushiring (birinchi marta Playwright kutubxonasi o‘rnatiladi; kompyuterdagi Chrome ishlatiladi).
+2. Alohida Chrome oynasi ochiladi (o‘z profili: `web\data\brauzer`). Unda billing.edu.uz va hemis.urdu.uz ga OneID orqali kiring. Oynani yopmang, kichraytirib qo‘yish mumkin.
+3. Dastur jadval bo‘yicha eksport qilib, faylni `data\kiruvchi\` ga qo‘yadi, sayt uni o‘zi import qiladi:
+   - Billing to‘lovlari: har 30 daqiqada (01.01.<o‘quv yili boshi> dan bugungacha);
+   - Billing to‘lov shartnomalari: har 6 soatda;
+   - HEMIS talabalar ro‘yxati: kuniga 1 marta.
+   Ish vaqti 8:00–20:00. Fayl oldingisi bilan bir xil bo‘lsa, qayta import qilinmaydi.
+4. Sessiya tugasa, Import sahifasidagi «HEMIS va Billing» panelida «Qayta kirish kerak» chiqadi va `bot\.env` dagi `ADMIN_IDS` ga Telegram xabar keladi. Oynada qayta kiring, dastur o‘zi davom etadi.
+
+Bir marta sinash: `onlayn_ishga_tushirish.bat bir-marta` (yoki `bir-marta billing_tolov`). Eksport tugmasi topilmasa, sahifa rasmi `data\onlayn\<manba>.png` ga saqlanadi. Manzillar va tugmalar `integrations\onlayn\manbalar.json` da; har o‘quv yili boshida undagi `edu_year` (Billing’dagi `eduYearId`) ni yangilang yoki `data\onlayn_manbalar.json` da o‘zgartiring. Kompyuter yoqilganda o‘zi ochilishi uchun Task Scheduler’da «At log on» vazifasi qo‘shing (foydalanuvchi kirganda, oyna ko‘rinishi uchun). Jurnal: `data\onlayn.log`.
+
 ## Avtomatik import papkasi
 
 Sayt ishlab turganda `web/data/kiruvchi/` papkasi har daqiqada tekshiriladi. HEMIS eksporti, shartnomalar, Billing DT-KT, to‘lovlar yoki tyutorlar Excel faylini shu papkaga tashlash kifoya.

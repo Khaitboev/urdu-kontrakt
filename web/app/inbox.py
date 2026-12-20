@@ -159,11 +159,35 @@ async def watch():
         await asyncio.sleep(interval())
 
 
+ONLINE_STALE_MINUTES = 10   # yuklash dasturidan shuncha vaqt xabar bo'lmasa — ishlamayapti
+
+
+def online_status(now: datetime = None) -> dict:
+    """integrations/onlayn/yuklash.py yozgan holat (HEMIS/Billing'dan avtomatik yuklash)."""
+    import json
+    p = db.db_path().parent / "onlayn_holat.json"
+    try:
+        st = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    now = now or datetime.now()
+    try:
+        beat = datetime.fromisoformat(st.get("heartbeat", ""))
+        running = (now - beat).total_seconds() < ONLINE_STALE_MINUTES * 60
+    except ValueError:
+        beat, running = None, False
+    sources = [{"key": k, "title": v.get("title", k), "lastOk": v.get("last_ok"), "lastTry": v.get("last_try"),
+                "result": v.get("result"), "error": v.get("error"), "needsLogin": bool(v.get("needs_login"))}
+               for k, v in sorted(st.get("sources", {}).items())]
+    return {"running": running, "heartbeat": st.get("heartbeat"), "sources": sources,
+            "needsLogin": any(s["needsLogin"] for s in sources)}
+
+
 def status() -> dict:
     folder = inbox_dir()
     waiting = [p.name for p in folder.glob("*.xls*") if not p.name.startswith("~$")] if folder.exists() else []
     errors = sorted(((folder / "xato").glob("*.txt")), key=lambda p: p.stat().st_mtime, reverse=True)[:5] \
         if (folder / "xato").exists() else []
-    return {"enabled": enabled(), "folder": str(folder), "waiting": waiting,
+    return {"enabled": enabled(), "folder": str(folder), "waiting": waiting, "online": online_status(),
             "errors": [{"file": p.stem, "text": p.read_text(encoding="utf-8")[:500]} for p in errors]}
 

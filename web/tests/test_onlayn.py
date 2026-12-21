@@ -22,6 +22,20 @@ def test_names_map_to_import_kinds():
     now = datetime(2026, 12, 20, 9, 5)
     kinds = {k: inbox.kind_from_name(Y.file_name(s, now)) for k, s in SRC.items()}
     assert kinds == {"billing_tolov": "payments", "billing_shartnoma": "contracts", "hemis_talaba": "students"}
+    # qo'lda yuklangan HEMIS va Billing eksportlari nomlari
+    for name, kind in [("student-contingent-2026-12-21.xlsx", "students"), ("Talabalar ro'yxati.xlsx", "students"),
+                       ("Talaba_kontingenti.xlsx", "students"), ("StudentPayment.xlsx", "payments"),
+                       ("Tolov.xlsx", "payments"), ("Shartnomalar (2).xlsx", "contracts")]:
+        assert inbox.kind_from_name(name) == kind, name
+
+
+def test_hemis_source_is_off():
+    """Abror (2026-12-21): HEMIS qo'lda eksport; onlayn manba o'chiq, eski holati o'chiriladi."""
+    assert [s["kalit"] for s in Y.active_sources(CFG)] == ["billing_tolov", "billing_shartnoma"]
+    assert Y.active_sources(CFG, {"hemis_talaba"}) == []
+    st = {"sources": {"hemis_talaba": {"needs_login": True}, "billing_tolov": {"last_ok": "x"}}}
+    Y.drop_inactive(st, CFG)
+    assert list(st["sources"]) == ["billing_tolov"]
 
 
 def test_urls_and_login_detection(monkeypatch):

@@ -92,7 +92,7 @@ Parol yoki OneID kaliti hech qayerda saqlanmaydi. Siz kirgan sessiyadan foydalan
    Ish vaqti 8:00–20:00. Fayl oldingisi bilan bir xil bo‘lsa, qayta import qilinmaydi.
 4. Sessiya tugasa, Import sahifasidagi «HEMIS va Billing» panelida «Qayta kirish kerak» chiqadi va `bot\.env` dagi `ADMIN_IDS` ga Telegram xabar keladi. Oynada qayta kiring, dastur o‘zi davom etadi.
 
-Bir marta sinash: `onlayn_ishga_tushirish.bat bir-marta` (yoki `bir-marta billing_tolov`). Eksport tugmasi topilmasa, sahifa rasmi `data\onlayn\<manba>.png` ga saqlanadi. Manzillar va tugmalar `integrations\onlayn\manbalar.json` da; har o‘quv yili boshida undagi `edu_year` (Billing’dagi `eduYearId`) ni yangilang yoki `data\onlayn_manbalar.json` da o‘zgartiring. Kompyuter yoqilganda o‘zi ochilishi uchun Task Scheduler’da «At log on» vazifasi qo‘shing (foydalanuvchi kirganda, oyna ko‘rinishi uchun). Jurnal: `data\onlayn.log`.
+Bir marta sinash: `onlayn_ishga_tushirish.bat bir-marta` (yoki `bir-marta billing_tolov`). Kirilmagan bo‘lsa, oynada kirishingizni 15 daqiqagacha kutadi (oyna yopilganda sessiya o‘chadi, shuning uchun alohida «kirish» qadami yo‘q). Doimiy rejimda sessiya tugasa, qayta kirganingizdan keyin 2 daqiqa ichida davom etadi; dastur qayta ishga tushganda eski «qayta kirish kerak» holati tozalanadi. Eksport tugmasi topilmasa, sahifa rasmi `data\onlayn\<manba>.png` ga saqlanadi. Manzillar va tugmalar `integrations\onlayn\manbalar.json` da; har o‘quv yili boshida undagi `edu_year` (Billing’dagi `eduYearId`) ni yangilang yoki `data\onlayn_manbalar.json` da o‘zgartiring. Kompyuter yoqilganda o‘zi ochilishi uchun Task Scheduler’da «At log on» vazifasi qo‘shing (foydalanuvchi kirganda, oyna ko‘rinishi uchun). Jurnal: `data\onlayn.log`.
 
 ## Avtomatik import papkasi
 

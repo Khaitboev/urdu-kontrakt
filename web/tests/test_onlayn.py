@@ -83,3 +83,20 @@ def test_site_shows_online_status(client, tmp_path):  # noqa: F811
     st["heartbeat"] = (datetime.now() - timedelta(minutes=30)).isoformat()
     (db.db_path().parent / "onlayn_holat.json").write_text(json.dumps(st), encoding="utf-8")
     assert client.get("/api/inbox", headers=H).json()["online"]["running"] is False
+
+
+def test_login_retry_is_fast_and_reset_on_start():
+    """Qayta kirish kerak bo'lsa, manba o'z oralig'ini (HEMIS — 24 soat) kutmaydi."""
+    now = datetime(2026, 12, 21, 10, 0)
+    for key in SRC:
+        st = {"sources": {}}
+        Y.mark(st, SRC[key], now, error="Sessiya tugagan", needs_login=True)
+        assert not Y.is_due(SRC[key], st, now + timedelta(minutes=1), (8, 20))
+        assert Y.is_due(SRC[key], st, now + timedelta(minutes=2), (8, 20)), key
+    st = {"sources": {}}
+    Y.mark(st, SRC["hemis_talaba"], now, ok="yangi fayl")
+    Y.mark(st, SRC["billing_tolov"], now, error="Sessiya tugagan", needs_login=True)
+    Y.reset_login_state(st)
+    assert Y.is_due(SRC["billing_tolov"], st, now, (8, 20))
+    assert not st["sources"]["billing_tolov"]["needs_login"]
+    assert not Y.is_due(SRC["hemis_talaba"], st, now, (8, 20))   # muvaffaqiyatli manba tegilmaydi

@@ -25,6 +25,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+LOGIN_RETRY_MINUTES = 2     # «qayta kirish kerak» holatida shuncha daqiqada tekshiriladi
+ONCE_LOGIN_WAIT_MINUTES = 15   # bir-marta: oynada kirishni shuncha kutadi
 LOGIN_WORDS = ("login", "signin", "sign-in", "auth", "oneid", "sso")
 log = logging.getLogger("onlayn")
 
@@ -111,9 +113,18 @@ def is_due(src: dict, st: dict, now: datetime, hours=(0, 24)) -> bool:
     if not last:
         return True
     wait = src.get("har_daqiqa", 60)
-    if s.get("error") and not s.get("needs_login"):
+    if s.get("needs_login"):
+        wait = min(wait, LOGIN_RETRY_MINUTES)   # oynada qayta kirilishi bilan tez davom etadi
+    elif s.get("error"):
         wait = min(wait, 15)   # xato bo'lsa tezroq qayta urinadi
     return now - datetime.fromisoformat(last) >= timedelta(minutes=wait)
+
+
+def reset_login_state(st: dict):
+    """Dastur ishga tushganda eski «qayta kirish kerak» holatini tozalaydi: hammasi darhol tekshiriladi."""
+    for s in st.get("sources", {}).values():
+        if s.get("needs_login"):
+            s.update(needs_login=False, error=None, last_try=None)
 
 
 def file_name(src: dict, now: datetime) -> str:
@@ -253,6 +264,7 @@ def main(argv):
     sources = [s for s in cfg["manbalar"] if not only or s["kalit"] in only]
     inbox = Path(os.environ.get("UNICONTRACT_INBOX_DIR") or data_dir() / "kiruvchi")
     st = load_status()
+    reset_login_state(st)
     st["pid"] = os.getpid()
     with sync_playwright() as pw:
         ctx = open_browser(pw)
@@ -261,6 +273,15 @@ def main(argv):
         if once:
             for src in sources:
                 run_source(ctx, src, cfg, st, inbox)
+                deadline = time.time() + ONCE_LOGIN_WAIT_MINUTES * 60
+                while st["sources"][src["kalit"]].get("needs_login") and time.time() < deadline:
+                    # oynani yopganda sessiya cookie'lari yo'qoladi, shuning uchun shu yerda kirishni kutamiz
+                    print(f"{src['nomi']}: oynada OneID orqali kiring, kutyapman...")
+                    try:
+                        start.wait_for_timeout(20_000)
+                    except Exception:
+                        break   # oyna yopildi
+                    run_source(ctx, src, cfg, st, inbox)
                 print(f"{src['nomi']}: {st['sources'][src['kalit']].get('result') or st['sources'][src['kalit']].get('error')}")
             ctx.close()
             return

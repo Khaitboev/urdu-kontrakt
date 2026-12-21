@@ -10,25 +10,19 @@
     {
       "kalit": "billing_tolov",
       "nomi": "Billing: to'lovlar",
-      "url": "https://billing.edu.uz/document/studentpayment?f_organizationId={org}&sortBy=id&fromDocDate={dan}&toDocDate={bugun}&orderType=desc&page=1&pageSize=20",
+      "url": "https://billing.edu.uz/document/studentpayment?f_organizationId={org}&sortBy=id&fromDocDate={dan}&toDocDate={bugun}&orderType=desc&page=1&pageSize=20&paymentTypeId=1",
       "fayl": "tolovlar_onlayn",
       "tugma": [
-        "[title*='xcel' i]",
-        "[title*='ksport' i]",
-        "[aria-label*='xcel' i]",
-        "[aria-label*='xport' i]",
-        "[data-bs-original-title*='xcel' i]",
-        "[mattooltip*='xcel' i]",
-        "[ptooltip*='xcel' i]",
-        "@ikonka:1"
+        "button:has(i.uil-print)",
+        "button:has(i[class*='print'])"
       ],
-      "ikkinchi_tugma": [
-        "text=/xlsx|excel|yuklab olish|eksport/i"
-      ],
+      "ikkinchi_tugma": [],
       "vaqtlar": [
         "12:00",
         "18:00"
-      ]
+      ],
+      "javob_url": "StudentPayment/Download",
+      "kutish_daqiqa": 5
     },
     {
       "kalit": "billing_shartnoma",

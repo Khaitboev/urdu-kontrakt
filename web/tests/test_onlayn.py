@@ -35,6 +35,14 @@ def test_urls_and_login_detection(monkeypatch):
     assert not Y.is_login_url("https://hemis.urdu.uz/student/student-contingent?download=1", "hemis.urdu.uz")
 
 
+def test_payments_button_is_print_icon():
+    """Billing to'lovlar: Excel fayl «chop etish» ikonkasidan (uil-print) keladi, uil-edit — ustunlar sozlamasi."""
+    src = SRC["billing_tolov"]
+    assert src["tugma"][0] == "button:has(i.uil-print)"
+    assert not any("edit" in t or "ikonka" in t for t in src["tugma"] + src["ikkinchi_tugma"])
+    assert src["javob_url"] == "StudentPayment/Download" and src["kutish_daqiqa"] >= 3
+
+
 def test_payments_at_12_and_18():
     """Abror (2026-12-21): Billing to'lovlari kuniga 2 marta, 12:00 va 18:00 da."""
     src, h = SRC["billing_tolov"], (8, 20)
@@ -73,12 +81,19 @@ def test_schedule():
 
 
 def test_login_needed_notifies_once():
+    """Telegram «qayta kiring» xabari: manba muvaffaqiyatli bo'lguncha bir marta (6 soatda bir eslatma)."""
     src, now, st = SRC["hemis_talaba"], datetime(2026, 12, 20, 10), {"sources": {}}
     assert Y.mark(st, src, now, error="x", needs_login=True) is True
-    assert Y.mark(st, src, now, error="x", needs_login=True) is False
-    Y.mark(st, src, now, ok="yangi fayl")
-    assert Y.mark(st, src, now, error="x", needs_login=True) is True
-
+    assert Y.mark(st, src, now + timedelta(minutes=2), error="x", needs_login=True) is False
+    # orada boshqa xato bo'lsa ham qayta yuborilmaydi (avval shunday takrorlanardi)
+    Y.mark(st, src, now + timedelta(minutes=4), error="tugma topilmadi")
+    assert Y.mark(st, src, now + timedelta(minutes=6), error="x", needs_login=True) is False
+    # dastur qayta ishga tushsa ham
+    Y.reset_login_state(st)
+    assert Y.mark(st, src, now + timedelta(minutes=8), error="x", needs_login=True) is False
+    assert Y.mark(st, src, now + timedelta(hours=6), error="x", needs_login=True) is True   # eslatma
+    Y.mark(st, src, now + timedelta(hours=7), ok="yangi fayl")
+    assert Y.mark(st, src, now + timedelta(hours=8), error="x", needs_login=True) is True
 
 def test_deliver_skips_same_file(tmp_path):
     src, st, now = SRC["billing_tolov"], {"sources": {}}, datetime(2026, 12, 20, 10, 0)

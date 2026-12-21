@@ -70,3 +70,32 @@ def test_dates():
     assert _date("17/12/2026") == "2026-12-17"
     assert _date("03.12.2026") == "2026-12-03"
     assert _date("5/6/2026") == "2026-05-06"
+
+
+def test_sheets_swapped_contract_dates(client):  # noqa: F811
+    """Sheets kun.oy tilida o'qigan Billing fayli: «12/05/2026» sana bo'lib 2026-05-12 ga aylangan."""
+    from datetime import datetime
+    setup_admin(client)
+    upload(client, "students", [["F.I.Sh.", "JSHSHIR", "Fakultet"], ["A", "11111111111111", "Iqtisodiyot"],
+                                ["B", "22222222222222", "Iqtisodiyot"], ["C", "33333333333333", "Iqtisodiyot"]])
+    r = upload(client, "contracts", [CONTRACT_HEAD,
+        c_row(1, "N1", datetime(2026, 5, 12), "11111111111111", "9000000"),   # asli 12/05/2026
+        c_row(2, "N2", "12/17/2026", "22222222222222", "9000000"),
+        c_row(3, "N3", datetime(2026, 7, 9), "33333333333333", "9000000")]).json()   # asli 09/07/2026
+    assert r["datesFixed"] is True
+    dates = {c["number"]: c["date"] for c in client.get("/api/data").json()["contracts"]}
+    assert dates == {"N1": "2026-12-05", "N2": "2026-12-17", "N3": "2026-09-07"}
+
+
+def test_real_dates_not_swapped(client):  # noqa: F811
+    from datetime import datetime
+    setup_admin(client)
+    upload(client, "students", [["F.I.Sh.", "JSHSHIR", "Fakultet"], ["A", "11111111111111", "Iqtisodiyot"],
+                                ["B", "22222222222222", "Iqtisodiyot"]])
+    # faqat haqiqiy sanalar (oddiy Excel) yoki faqat matn (Billing eksporti) — o'zgarmaydi
+    r = upload(client, "contracts", [CONTRACT_HEAD,
+        c_row(1, "N1", datetime(2026, 10, 5), "11111111111111", "9000000"),
+        c_row(2, "N2", "17.12.2026", "22222222222222", "9000000")]).json()
+    assert "datesFixed" not in r
+    dates = {c["number"]: c["date"] for c in client.get("/api/data").json()["contracts"]}
+    assert dates == {"N1": "2026-10-05", "N2": "2026-12-17"}

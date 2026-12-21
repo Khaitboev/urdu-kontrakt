@@ -204,7 +204,8 @@ def open_browser(pw):
     profile = data_dir() / "brauzer"
     profile.mkdir(parents=True, exist_ok=True)
     kw = dict(user_data_dir=str(profile), headless=False, accept_downloads=True,
-              viewport=None, args=["--start-maximized"])
+              viewport=None, args=["--start-maximized"],
+              ignore_default_args=["--no-sandbox"])   # Chrome himoya muhiti (sandbox) yoqiq qolsin
     try:
         return pw.chromium.launch_persistent_context(channel="chrome", **kw)   # o'rnatilgan Chrome
     except Exception:

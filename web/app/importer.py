@@ -59,7 +59,8 @@ def _ident(v) -> str:
 ALIASES = {
     "students": {
         "name": ["talaba fish", "fish", "toliq ismi", "talaba", "familiya ism sharif", "fio", "full name"],
-        "pinfl": ["jshshir", "talaba jshshiri", "pinfl", "jshshir raqami", "pasport jshshir"],
+        "pinfl": ["jshshir", "talaba jshshiri", "pinfl", "jshshir raqami", "pasport jshshir", "jshshir pinfl",
+                  "pinfl jshshir", "shaxsiy raqam", "pnfl"],
         "hemis_id": ["hemis id", "talaba id", "id raqami", "student id"],
         "faculty": ["fakultet", "fakultet nomi"],
         "specialty": ["mutaxassislik", "mutaxassislik nomi", "yonalish", "talim yonalishi"],

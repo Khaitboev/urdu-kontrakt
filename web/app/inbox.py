@@ -30,10 +30,11 @@ SYSTEM_USER = {"id": 0, "role": "admin", "read_faculties": "", "write_faculties"
 # Fayl nomidagi so'zlar -> import turi (norm() dan keyingi ko'rinishda, birinchi mos kelgani olinadi)
 NAME_HINTS = [
     ("billing", "billing"), ("dt kt", "billing"), ("dtkt", "billing"),
-    ("tolov", "payments"), ("tulov", "payments"), ("tushum", "payments"),
+    ("tolov", "payments"), ("tulov", "payments"), ("tushum", "payments"), ("payment", "payments"),
     ("shartnoma", "contracts"), ("kontrakt", "contracts"),
     ("tyutor", "tutors"),
-    ("hemis", "students"), ("talaba", "students"),
+    ("hemis", "students"), ("talaba", "students"), ("kontingent", "students"), ("contingent", "students"),
+    ("student", "students"),
 ]
 # Sarlavha bo'yicha tekshirish tartibi: aniqroq turlar avval
 DETECT_ORDER = ["billing", "payments", "contracts", "tutors", "students"]

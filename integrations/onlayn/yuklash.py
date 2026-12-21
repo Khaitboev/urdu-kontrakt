@@ -140,6 +140,18 @@ def is_due(src: dict, st: dict, now: datetime, hours=(0, 24)) -> bool:
     return now - datetime.fromisoformat(last) >= timedelta(minutes=wait)
 
 
+def active_sources(cfg: dict, only=()) -> list:
+    """«ochiq»: false bo'lgan manbalar (masalan HEMIS — qo'lda eksport) tashlab ketiladi."""
+    return [s for s in cfg["manbalar"] if s.get("ochiq", True) and (not only or s["kalit"] in only)]
+
+
+def drop_inactive(st: dict, cfg: dict):
+    """O'chirilgan manbalarning eski holati saytda «qayta kirish kerak» bo'lib turmasin."""
+    keep = {s["kalit"] for s in active_sources(cfg)}
+    for k in [k for k in st.get("sources", {}) if k not in keep]:
+        del st["sources"][k]
+
+
 def reset_login_state(st: dict):
     """Dastur ishga tushganda eski «qayta kirish kerak» holatini tozalaydi: hammasi darhol tekshiriladi."""
     for s in st.get("sources", {}).values():
@@ -347,9 +359,13 @@ def main(argv):
     cfg = load_config()
     once = argv[:1] == ["bir-marta"]
     only = set(argv[1:]) if once else set()
-    sources = [s for s in cfg["manbalar"] if not only or s["kalit"] in only]
+    sources = active_sources(cfg, only)
+    if not sources:
+        print("Yoqilgan manba yo'q (manbalar.json, «ochiq»).")
+        return
     inbox = Path(os.environ.get("UNICONTRACT_INBOX_DIR") or data_dir() / "kiruvchi")
     st = load_status()
+    drop_inactive(st, cfg)
     reset_login_state(st)
     st["pid"] = os.getpid()
     with sync_playwright() as pw:

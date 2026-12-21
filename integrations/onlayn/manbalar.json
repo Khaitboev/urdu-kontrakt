@@ -1,5 +1,5 @@
 {
-  "_izoh": "Qaysi sahifadan qaysi fayl olinadi. {org}, {edu_year}, {dan}, {bugun} o'rniga qiymatlar qo'yiladi. Har o'quv yili boshida edu_year (Billing'dagi eduYearId) ni yangilang. «vaqtlar» bo'lsa manba faqat shu soatlarda (kompyuter vaqti) yuklanadi, aks holda har «har_daqiqa» da.",
+  "_izoh": "Qaysi sahifadan qaysi fayl olinadi. {org}, {edu_year}, {dan}, {bugun} o'rniga qiymatlar qo'yiladi. Har o'quv yili boshida edu_year (Billing'dagi eduYearId) ni yangilang. «vaqtlar» bo'lsa manba faqat shu soatlarda (kompyuter vaqti) yuklanadi, aks holda har «har_daqiqa» da. «ochiq»: false bo'lgan manba umuman ishlatilmaydi (oynada ochilmaydi, xabar yuborilmaydi).",
   "org": "91",
   "edu_year": "6",
   "ish_soatlari": [
@@ -48,7 +48,9 @@
       "tugma": [
         "text=/Export talaba/i"
       ],
-      "ikkinchi_tugma": []
+      "ikkinchi_tugma": [],
+      "ochiq": false,
+      "_izoh": "O'chiq (Abror, 2026-12-21): HEMIS'ga OneID avtomatik oynada kirmaydi. Talabalar Excel'i qo'lda web\\data\\kiruvchi\\ ga tashlanadi. Yoqish uchun \"ochiq\": true."
     }
   ]
 }

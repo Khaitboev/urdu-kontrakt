@@ -88,7 +88,7 @@ Parol yoki OneID kaliti hech qayerda saqlanmaydi. Siz kirgan sessiyadan foydalan
 3. Dastur jadval bo‘yicha eksport qilib, faylni `data\kiruvchi\` ga qo‘yadi, sayt uni o‘zi import qiladi:
    - Billing to‘lovlari: kuniga 2 marta, 12:00 va 18:00 da (01.01.<o‘quv yili boshi> dan bugungacha). Kompyuter o‘sha vaqtda o‘chiq bo‘lsa, yoqilganda yuklanadi. Vaqtlarni `manbalar.json` dagi `vaqtlar` da o‘zgartirish mumkin;
    - Billing to‘lov shartnomalari: har 6 soatda;
-   - HEMIS talabalar ro‘yxati: kuniga 1 marta.
+   - HEMIS talabalar ro‘yxati: **o‘chiq**. HEMIS’ga OneID avtomatik oynada kirmaydi, shuning uchun talabalar Excel’ini HEMIS’dan (Talabalar ro‘yxati → «Export talaba») haftada 2–3 marta qo‘lda yuklab, `data\kiruvchi\` ga tashlang. Manbani yoqish: `manbalar.json` da `"ochiq": true`.
    Ish vaqti 8:00–20:00. Fayl oldingisi bilan bir xil bo‘lsa, qayta import qilinmaydi.
 4. Sessiya tugasa, Import sahifasidagi «HEMIS va Billing» panelida «Qayta kirish kerak» chiqadi va `bot\.env` dagi `ADMIN_IDS` ga Telegram xabar keladi. Oynada qayta kiring, dastur o‘zi davom etadi.
 
@@ -125,4 +125,4 @@ web/
 
 Telegram bot shu bazadan o‘qiydi: `bot/.env` da `DATA_SOURCE=site` (batafsil `bot/README.md`).
 
-Keyingi bosqich: HEMIS va Billing’dan xodim sessiyasi orqali avtomatik o‘qish (`integrations/`).
+Billing avtomatik o‘qiladi (`integrations/onlayn/`), HEMIS talabalar ro‘yxati qo‘lda eksport orqali.

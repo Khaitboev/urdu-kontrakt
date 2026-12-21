@@ -25,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+NOTIFY_REPEAT_HOURS = 6     # «qayta kiring» xabari bir manba uchun ko'pi bilan shuncha soatda bir
 LOGIN_RETRY_MINUTES = 2     # «qayta kirish kerak» holatida shuncha daqiqada tekshiriladi
 ONCE_LOGIN_WAIT_MINUTES = 15   # bir-marta: oynada kirishni shuncha kutadi
 LOGIN_WORDS = ("login", "signin", "sign-in", "auth", "oneid", "sso")
@@ -168,13 +169,21 @@ def deliver(content: bytes, src: dict, st: dict, inbox: Path, now: datetime) -> 
 
 
 def mark(st: dict, src: dict, now: datetime, *, ok=None, error=None, needs_login=False):
+    """Natijani yozadi. True — Telegram'ga «qayta kiring» xabarini yuborish kerak: manba muvaffaqiyatli
+    yuklangandan keyin bir marta, keyin xabar takrorlanmaydi (NOTIFY_REPEAT_HOURS o'tsa bir eslatma)."""
     s = st.setdefault("sources", {}).setdefault(src["kalit"], {})
-    was_login = s.get("needs_login", False)
     s.update(title=src["nomi"], last_try=now.isoformat(timespec="seconds"),
              error=error, needs_login=needs_login)
     if ok is not None:
         s.update(last_ok=s["last_try"], result=ok)
-    return needs_login and not was_login   # yangi «qayta kirish kerak» holati
+        s.pop("login_notified", None)
+    if not needs_login:
+        return False
+    sent = s.get("login_notified")
+    if sent and now - datetime.fromisoformat(sent) < timedelta(hours=NOTIFY_REPEAT_HOURS):
+        return False
+    s["login_notified"] = s["last_try"]
+    return True
 
 
 # ---------- Telegram ogohlantirish ----------
@@ -235,24 +244,44 @@ def _dump_buttons(page, path: Path):
         pass
 
 
-def _click_download(page, selectors, timeout_ms):
-    """Birinchi ko'rinadigan tugmani bosib, yuklashni kutadi. -> Download | None (bosildi, fayl yo'q) | False"""
+def _click_download(page, selectors, timeout_ms, api_part=None):
+    """Birinchi ko'rinadigan tugmani bosib, faylni kutadi. -> bytes | None (bosildi, fayl yo'q) | False (tugma yo'q).
+
+    Fayl ikki yo'l bilan kelishi mumkin: brauzer yuklashi (download) yoki api_part bo'lgan
+    so'rovning javobi (Billing to'lovlari: POST billing-api.edu.uz/StudentPayment/Download)."""
     for sel in selectors:
         try:
             loc = _locate(page, sel)
-        except Exception:
-            continue
-        try:
             if not loc.is_visible(timeout=1500):
                 continue
         except Exception:
             continue
+        downloads, responses = [], []
+        on_dl = downloads.append
+        def on_resp(r):
+            if api_part and api_part.lower() in r.url.lower():
+                responses.append(r)
+        page.on("download", on_dl)
+        page.on("response", on_resp)
         try:
-            with page.expect_download(timeout=timeout_ms) as dl:
-                loc.click()
-            return dl.value
-        except Exception:
+            loc.click()
+            deadline, seen = time.time() + timeout_ms / 1000, 0
+            while time.time() < deadline:
+                if downloads:
+                    return Path(downloads[0].path()).read_bytes()
+                for r in responses[seen:]:
+                    seen += 1
+                    try:
+                        body = r.body()
+                    except Exception:
+                        continue
+                    if body[:2] == b"PK":
+                        return body
+                page.wait_for_timeout(500)
             return None   # bosildi, lekin fayl kelmadi — ikkinchi tugmani tekshiramiz
+        finally:
+            page.remove_listener("download", on_dl)
+            page.remove_listener("response", on_resp)
     return False
 
 
@@ -275,9 +304,10 @@ def fetch(ctx, src: dict, cfg: dict) -> bytes:
             pass
         if is_login_url(page.url, host):
             raise PermissionError
-        dl = _click_download(page, src.get("tugma", []), 180_000)
+        wait = src.get("kutish_daqiqa", 3) * 60_000
+        dl = _click_download(page, src.get("tugma", []), wait, src.get("javob_url"))
         if not dl:
-            dl = _click_download(page, src.get("ikkinchi_tugma", []), 600_000)
+            dl = _click_download(page, src.get("ikkinchi_tugma", []), 600_000, src.get("javob_url"))
         if not dl:
             shot = data_dir() / "onlayn" / f"{src['kalit']}.png"
             shot.parent.mkdir(parents=True, exist_ok=True)
@@ -286,8 +316,7 @@ def fetch(ctx, src: dict, cfg: dict) -> bytes:
             if is_login_url(page.url, host):
                 raise PermissionError
             raise RuntimeError(f"Eksport tugmasi topilmadi yoki fayl kelmadi (rasm va tugmalar ro‘yxati: {shot.with_suffix('')}.png/.txt)")
-        path = dl.path()
-        return Path(path).read_bytes()
+        return dl
     finally:
         page.close()
 

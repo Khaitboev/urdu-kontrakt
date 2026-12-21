@@ -105,8 +105,27 @@ def save_status(st: dict):
     os.replace(tmp, p)
 
 
+def _slot(src: dict, now: datetime):
+    """«vaqtlar» (masalan ["12:00", "18:00"]) bo'lsa — bugungi eng oxirgi o'tgan vaqt, bo'lmasa None."""
+    past = []
+    for t in src.get("vaqtlar", []):
+        h, m = (int(x) for x in t.split(":"))
+        at = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if at <= now:
+            past.append(at)
+    return max(past) if past else None
+
+
 def is_due(src: dict, st: dict, now: datetime, hours=(0, 24)) -> bool:
     s = st.get("sources", {}).get(src["kalit"], {})
+    if src.get("vaqtlar"):   # belgilangan vaqtlarda (masalan 12:00 va 18:00)
+        slot = _slot(src, now)
+        if slot is None or (s.get("last_ok") and datetime.fromisoformat(s["last_ok"]) >= slot):
+            return False
+        if not s.get("last_try") or datetime.fromisoformat(s["last_try"]) < slot:
+            return True
+        wait = LOGIN_RETRY_MINUTES if s.get("needs_login") else 15   # shu vaqtdagi urinish muvaffaqiyatsiz bo'lsa
+        return now - datetime.fromisoformat(s["last_try"]) >= timedelta(minutes=wait)
     if not (hours[0] <= now.hour < hours[1]) and s.get("last_ok"):
         return False   # ish vaqtidan tashqari (birinchi yuklash bundan mustasno)
     last = s.get("last_try")
@@ -183,10 +202,46 @@ def open_browser(pw):
         return pw.chromium.launch_persistent_context(**kw)
 
 
+# Yozuvsiz (faqat ikonkali) tugmalar, sahifaning yuqori o'ng qismida, chapdan o'ngga
+_ICON_BUTTONS_JS = """() => {
+  const W = window.innerWidth;
+  return [...document.querySelectorAll('button, a.btn, [role=button]')].filter(b => {
+    const r = b.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.left > W * 0.6 && r.top < 400
+      && !(b.innerText || '').trim() && b.querySelector('svg, i, img, span');
+  }).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+}"""
+
+
+def _locate(page, sel):
+    """«@ikonka:N» — yuqori o'ngdagi N-chi ikonkali tugma (Billing to'lovlar: 1 = Excel, 2 = chop etish)."""
+    if sel.startswith("@ikonka:"):
+        n = int(sel.split(":", 1)[1])
+        page.evaluate("(n) => { document.querySelectorAll('[data-uc-pick]').forEach(e => e.removeAttribute('data-uc-pick'));"
+                      " const b = (" + _ICON_BUTTONS_JS + ")()[n - 1]; if (b) b.setAttribute('data-uc-pick', '1'); }", n)
+        return page.locator("[data-uc-pick='1']").first
+    return page.locator(sel).first
+
+
+def _dump_buttons(page, path: Path):
+    """Tugma topilmasa: sahifadagi tugmalar ro'yxati (selektorni tuzatish uchun)."""
+    try:
+        rows = page.evaluate(r"""() => [...document.querySelectorAll('button, a.btn, [role=button]')].map(b => {
+          const r = b.getBoundingClientRect();
+          return Math.round(r.left) + ',' + Math.round(r.top) + '  ' + b.outerHTML.slice(0, 400).replace(/\s+/g, ' ');
+        })""")
+        path.write_text("\n".join(rows), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def _click_download(page, selectors, timeout_ms):
     """Birinchi ko'rinadigan tugmani bosib, yuklashni kutadi. -> Download | None (bosildi, fayl yo'q) | False"""
     for sel in selectors:
-        loc = page.locator(sel).first
+        try:
+            loc = _locate(page, sel)
+        except Exception:
+            continue
         try:
             if not loc.is_visible(timeout=1500):
                 continue
@@ -227,9 +282,10 @@ def fetch(ctx, src: dict, cfg: dict) -> bytes:
             shot = data_dir() / "onlayn" / f"{src['kalit']}.png"
             shot.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(shot), full_page=False)
+            _dump_buttons(page, shot.with_suffix(".txt"))
             if is_login_url(page.url, host):
                 raise PermissionError
-            raise RuntimeError(f"Eksport tugmasi topilmadi yoki fayl kelmadi (rasm: {shot})")
+            raise RuntimeError(f"Eksport tugmasi topilmadi yoki fayl kelmadi (rasm va tugmalar ro‘yxati: {shot.with_suffix('')}.png/.txt)")
         path = dl.path()
         return Path(path).read_bytes()
     finally:

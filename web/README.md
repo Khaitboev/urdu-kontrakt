@@ -86,7 +86,7 @@ Parol yoki OneID kaliti hech qayerda saqlanmaydi. Siz kirgan sessiyadan foydalan
 1. `web\onlayn_ishga_tushirish.bat` ni ishga tushiring (birinchi marta Playwright kutubxonasi o‘rnatiladi; kompyuterdagi Chrome ishlatiladi).
 2. Alohida Chrome oynasi ochiladi (o‘z profili: `web\data\brauzer`). Unda billing.edu.uz va hemis.urdu.uz ga OneID orqali kiring. Oynani yopmang, kichraytirib qo‘yish mumkin.
 3. Dastur jadval bo‘yicha eksport qilib, faylni `data\kiruvchi\` ga qo‘yadi, sayt uni o‘zi import qiladi:
-   - Billing to‘lovlari: har 30 daqiqada (01.01.<o‘quv yili boshi> dan bugungacha);
+   - Billing to‘lovlari: kuniga 2 marta, 12:00 va 18:00 da (01.01.<o‘quv yili boshi> dan bugungacha). Kompyuter o‘sha vaqtda o‘chiq bo‘lsa, yoqilganda yuklanadi. Vaqtlarni `manbalar.json` dagi `vaqtlar` da o‘zgartirish mumkin;
    - Billing to‘lov shartnomalari: har 6 soatda;
    - HEMIS talabalar ro‘yxati: kuniga 1 marta.
    Ish vaqti 8:00–20:00. Fayl oldingisi bilan bir xil bo‘lsa, qayta import qilinmaydi.

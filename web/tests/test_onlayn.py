@@ -35,13 +35,38 @@ def test_urls_and_login_detection(monkeypatch):
     assert not Y.is_login_url("https://hemis.urdu.uz/student/student-contingent?download=1", "hemis.urdu.uz")
 
 
+def test_payments_at_12_and_18():
+    """Abror (2026-12-21): Billing to'lovlari kuniga 2 marta, 12:00 va 18:00 da."""
+    src, h = SRC["billing_tolov"], (8, 20)
+    assert src["vaqtlar"] == ["12:00", "18:00"]
+    st = {"sources": {}}
+    assert not Y.is_due(src, st, datetime(2026, 12, 21, 9, 0), h)     # 12:00 gacha hech narsa
+    t = datetime(2026, 12, 21, 12, 0)
+    assert Y.is_due(src, st, t, h)
+    Y.mark(st, src, t, ok="yangi fayl")
+    assert not Y.is_due(src, st, datetime(2026, 12, 21, 15, 0), h)
+    assert Y.is_due(src, st, datetime(2026, 12, 21, 18, 1), h)
+    Y.mark(st, src, datetime(2026, 12, 21, 18, 1), ok="yangi fayl")
+    assert not Y.is_due(src, st, datetime(2026, 12, 21, 23, 0), h)
+    assert not Y.is_due(src, st, datetime(2026, 12, 22, 11, 59), h)   # kechagi 18:00 dan keyin ertasi 12:00 gacha
+    assert Y.is_due(src, st, datetime(2026, 12, 22, 12, 0), h)
+    # 12:00 dagi urinish sessiya tugagani uchun o'xshamadi — qayta kirilgach 2 daqiqada
+    Y.mark(st, src, datetime(2026, 12, 22, 12, 0), error="x", needs_login=True)
+    assert not Y.is_due(src, st, datetime(2026, 12, 22, 12, 1), h)
+    assert Y.is_due(src, st, datetime(2026, 12, 22, 12, 2), h)
+    # kompyuter 12:00 da o'chiq edi — yoqilganda (13:30) yuklaydi
+    st = {"sources": {}}
+    assert Y.is_due(src, st, datetime(2026, 12, 22, 13, 30), h)
+
+
 def test_schedule():
-    src, now = SRC["billing_tolov"], datetime(2026, 12, 20, 10, 0)
+    src, now = SRC["billing_shartnoma"], datetime(2026, 12, 20, 10, 0)
     st = {"sources": {}}
     assert Y.is_due(src, st, now, (8, 20))
     Y.mark(st, src, now - timedelta(minutes=10), ok="yangi fayl")
     assert not Y.is_due(src, st, now, (8, 20))
-    assert Y.is_due(src, st, now + timedelta(minutes=25), (8, 20))
+    assert not Y.is_due(src, st, now + timedelta(minutes=25), (8, 20))
+    assert Y.is_due(src, st, now + timedelta(minutes=355), (8, 20))
     assert not Y.is_due(src, st, now.replace(hour=22), (8, 20))   # tunda yuklamaydi
     Y.mark(st, src, now - timedelta(minutes=16), error="tarmoq")   # xatodan keyin 15 daqiqada qayta
     assert Y.is_due(src, st, now, (8, 20))
@@ -88,15 +113,15 @@ def test_site_shows_online_status(client, tmp_path):  # noqa: F811
 def test_login_retry_is_fast_and_reset_on_start():
     """Qayta kirish kerak bo'lsa, manba o'z oralig'ini (HEMIS — 24 soat) kutmaydi."""
     now = datetime(2026, 12, 21, 10, 0)
-    for key in SRC:
+    for key in [k for k, v in SRC.items() if not v.get("vaqtlar")]:   # vaqtli manba: test_payments_at_12_and_18
         st = {"sources": {}}
         Y.mark(st, SRC[key], now, error="Sessiya tugagan", needs_login=True)
         assert not Y.is_due(SRC[key], st, now + timedelta(minutes=1), (8, 20))
         assert Y.is_due(SRC[key], st, now + timedelta(minutes=2), (8, 20)), key
     st = {"sources": {}}
     Y.mark(st, SRC["hemis_talaba"], now, ok="yangi fayl")
-    Y.mark(st, SRC["billing_tolov"], now, error="Sessiya tugagan", needs_login=True)
+    Y.mark(st, SRC["billing_shartnoma"], now, error="Sessiya tugagan", needs_login=True)
     Y.reset_login_state(st)
-    assert Y.is_due(SRC["billing_tolov"], st, now, (8, 20))
-    assert not st["sources"]["billing_tolov"]["needs_login"]
+    assert Y.is_due(SRC["billing_shartnoma"], st, now, (8, 20))
+    assert not st["sources"]["billing_shartnoma"]["needs_login"]
     assert not Y.is_due(SRC["hemis_talaba"], st, now, (8, 20))   # muvaffaqiyatli manba tegilmaydi
